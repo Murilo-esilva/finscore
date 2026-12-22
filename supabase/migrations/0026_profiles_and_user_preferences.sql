@@ -68,7 +68,7 @@ alter table public.user_preferences
   add column if not exists theme text not null default 'system',
   add column if not exists updated_at timestamptz not null default now();
 
--- Normaliza eventuais linhas legadas antes de aplicar constraints de integridade.
+-- Normaliza eventuais linhas legadas antes de deduplicar e aplicar constraints/indices.
 update public.user_preferences
    set projection_horizon_months = greatest(1, least(coalesce(projection_horizon_months, 12), 120))
  where projection_horizon_months is null
@@ -80,11 +80,57 @@ update public.user_preferences
  where theme is null
     or theme not in ('light', 'dark', 'system');
 
+update public.user_preferences up
+   set timezone = case
+         when nullif(trim(up.timezone), '') is not null
+          and exists (
+            select 1
+              from pg_catalog.pg_timezone_names tz
+             where tz.name = trim(up.timezone)
+          )
+         then trim(up.timezone)
+         else 'America/Sao_Paulo'
+       end
+ where up.timezone is null
+    or trim(up.timezone) = ''
+    or up.timezone <> trim(up.timezone)
+    or not exists (
+      select 1
+        from pg_catalog.pg_timezone_names tz
+       where tz.name = up.timezone
+    );
+
+update public.user_preferences
+   set currency = case
+         when upper(trim(coalesce(currency, ''))) ~ '^[A-Z]{3}$'
+         then upper(trim(currency))
+         else 'BRL'
+       end
+ where currency is null
+    or currency !~ '^[A-Z]{3}$';
+
+-- Remove duplicatas legadas por user_id mantendo o registro mais recente.
+delete from public.user_preferences a
+ using (
+   select ctid
+     from (
+       select ctid,
+              row_number() over (
+                partition by user_id
+                order by updated_at desc nulls last, ctid desc
+              ) as rn
+         from public.user_preferences
+        where user_id is not null
+     ) ranked
+    where ranked.rn > 1
+ ) dup
+where a.ctid = dup.ctid;
+
 do $$
 begin
   if not exists (
     select 1
-      from pg_constraint
+      from pg_catalog.pg_constraint
      where conname = 'user_preferences_theme_check'
        and conrelid = 'public.user_preferences'::regclass
   ) then
@@ -95,13 +141,43 @@ begin
 
   if not exists (
     select 1
-      from pg_constraint
+      from pg_catalog.pg_constraint
      where conname = 'user_preferences_horizon_check'
        and conrelid = 'public.user_preferences'::regclass
   ) then
     alter table public.user_preferences
       add constraint user_preferences_horizon_check
       check (projection_horizon_months between 1 and 120);
+  end if;
+
+  if not exists (
+    select 1
+      from pg_catalog.pg_constraint
+     where conname = 'user_preferences_currency_check'
+       and conrelid = 'public.user_preferences'::regclass
+  ) then
+    alter table public.user_preferences
+      add constraint user_preferences_currency_check
+      check (currency ~ '^[A-Z]{3}$');
+  end if;
+
+  if not exists (
+    select 1
+      from pg_catalog.pg_index i
+      join pg_catalog.pg_attribute a
+        on a.attrelid = i.indrelid
+       and a.attname = 'user_id'
+       and not a.attisdropped
+     where i.indrelid = 'public.user_preferences'::regclass
+       and i.indisunique
+       and i.indisvalid
+       and i.indpred is null
+       and i.indexprs is null
+       and i.indnkeyatts = 1
+       and i.indkey[0] = a.attnum
+  ) then
+    create unique index user_preferences_user_id_uq
+      on public.user_preferences (user_id);
   end if;
 end;
 $$;
@@ -302,7 +378,10 @@ begin
 
   v_prefs.timezone := coalesce(nullif(trim(v_prefs.timezone), ''), 'America/Sao_Paulo');
   v_prefs.projection_horizon_months := greatest(1, least(coalesce(v_prefs.projection_horizon_months, 12), 120));
-  v_prefs.currency := coalesce(nullif(trim(v_prefs.currency), ''), 'BRL');
+  v_prefs.currency := case
+    when upper(trim(coalesce(v_prefs.currency, ''))) ~ '^[A-Z]{3}$' then upper(trim(v_prefs.currency))
+    else 'BRL'
+  end;
   v_prefs.theme := case
     when v_prefs.theme in ('light', 'dark', 'system') then v_prefs.theme
     else 'system'
@@ -382,7 +461,10 @@ begin
       raise exception 'invalid_currency';
     end if;
   else
-    v_currency := coalesce(nullif(trim(v_current.currency), ''), 'BRL');
+    v_currency := case
+      when upper(trim(coalesce(v_current.currency, ''))) ~ '^[A-Z]{3}$' then upper(trim(v_current.currency))
+      else 'BRL'
+    end;
   end if;
 
   -- Validate theme.
@@ -403,7 +485,7 @@ begin
     or v_timezone is distinct from v_prev_timezone
   );
 
-  -- Safe UPDATE + IF NOT FOUND THEN INSERT (does not assume unique constraint exists on legacy table).
+  -- Safe UPDATE + IF NOT FOUND THEN INSERT (protected by PK or user_preferences_user_id_uq).
   update public.user_preferences
      set timezone = v_timezone,
          projection_horizon_months = v_horizon,

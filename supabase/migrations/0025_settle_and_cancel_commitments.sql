@@ -66,7 +66,7 @@ begin
 
   v_today := (
     now() at time zone coalesce(
-      (select timezone from public.user_preferences where user_id = v_user_id limit 1),
+      (select nullif(trim(timezone), '') from public.user_preferences where user_id = v_user_id limit 1),
       'America/Sao_Paulo'
     )
   )::date;
@@ -125,7 +125,7 @@ begin
          and (c.user_id is null or c.user_id = v_user_id)
          and (
            c.archived_at is null
-           or (p_category_id is null and c.id = v_commitment.category_id)
+           or c.id = v_commitment.category_id
          )
     ) then
       raise exception 'category_not_found';
