@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FinScore">
+  <defs>
+    <linearGradient id="fs-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F5FFF"/>
+      <stop offset="100%" stop-color="#22D3B9"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#fs-bg)"/>
+  <circle cx="256" cy="256" r="168" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="26"/>
+  <circle cx="256" cy="256" r="168" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round"
+          stroke-dasharray="792 1056" transform="rotate(-90 256 256)"/>
+  <text x="256" y="294" text-anchor="middle" fill="#FFFFFF"
+        font-family="'Space Grotesk', 'Inter', system-ui, -apple-system, sans-serif"
+        font-size="148" font-weight="700" letter-spacing="-4">FS</text>
+</svg>
