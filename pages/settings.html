@@ -4,21 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FinScore — Configurações</title>
-
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/icon.svg" />
+  <link rel="manifest" href="../manifest.json" />
+  <meta name="theme-color" content="#4F46E5" />
   <link rel="stylesheet" href="../css/variables.css" />
   <link rel="stylesheet" href="../css/style.css" />
-
   <script>
-    (function () {
-      const salvo = localStorage.getItem('fs-theme') || 'system';
-      const escuro = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.setAttribute('data-theme', salvo === 'system' ? (escuro ? 'dark' : 'light') : salvo);
+    (function(){
+      const s=localStorage.getItem('fs-theme')||'system';
+      const d=window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme',s==='system'?(d?'dark':'light'):s);
     })();
   </script>
 </head>
@@ -26,64 +26,102 @@
   <div id="sidebar-root"></div>
   <div id="navbar-root" class="lg:pl-[var(--fs-sidebar-w)]"></div>
 
-  <main class="lg:pl-[var(--fs-sidebar-w)] p-5 lg:p-8" style="max-width:900px; margin:0 auto;">
-    <div style="margin-bottom:24px;" class="fs-animate-in">
-      <h1 class="fs-display" style="font-size:1.6rem; font-weight:700;">Configurações</h1>
-      <p style="color:var(--fs-text-muted); font-size:0.9rem; margin-top:4px;">
-        Tema, moeda, idioma e categorias.
-      </p>
-    </div>
+  <main class="lg:pl-[var(--fs-sidebar-w)] p-4 sm:p-6 lg:p-8" style="max-width:920px;margin:0 auto;">
+    <section class="fs-animate-in" style="margin-bottom:22px;">
+      <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;color:var(--fs-text-muted);text-transform:uppercase;margin-bottom:4px;">Sistema</p>
+      <h1 class="fs-display" style="font-size:1.75rem;font-weight:700;">Configurações</h1>
+      <p style="color:var(--fs-text-muted);font-size:0.88rem;margin-top:4px;">Aparência, preferências de projeção e segurança da conta.</p>
+    </section>
 
-    <div class="fs-surface fs-animate-in" style="padding:24px; margin-bottom:16px;">
-      <p style="font-size:0.85rem; font-weight:600; margin-bottom:16px;">Aparência</p>
-      <div style="display:flex; align-items:center; justify-content:space-between;">
+    <!-- Aparência -->
+    <section class="fs-surface fs-animate-in" style="padding:22px;margin-bottom:16px;">
+      <h2 class="fs-display" style="font-size:1rem;font-weight:700;margin-bottom:14px;">Aparência</h2>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
         <div>
-          <p style="font-size:0.85rem; font-weight:500;">Tema</p>
-          <p style="font-size:0.78rem; color:var(--fs-text-muted);">Claro, escuro ou automático (do sistema)</p>
+          <p style="font-size:0.88rem;font-weight:600;">Tema</p>
+          <p style="font-size:0.78rem;color:var(--fs-text-muted);">Escolha claro, escuro ou acompanhar o sistema.</p>
         </div>
-        <div style="display:flex; gap:6px;">
-          <button data-tema="light" class="fs-btn fs-btn-secondary fs-tema-opcao" style="padding:8px;"><i data-lucide="sun" class="w-4 h-4"></i></button>
-          <button data-tema="dark" class="fs-btn fs-btn-secondary fs-tema-opcao" style="padding:8px;"><i data-lucide="moon" class="w-4 h-4"></i></button>
-          <button data-tema="system" class="fs-btn fs-btn-secondary fs-tema-opcao" style="padding:8px;"><i data-lucide="monitor" class="w-4 h-4"></i></button>
+        <div class="fs-segmented">
+          <button type="button" data-tema="light" class="fs-tema-opcao" aria-pressed="false">Claro</button>
+          <button type="button" data-tema="dark" class="fs-tema-opcao" aria-pressed="false">Escuro</button>
+          <button type="button" data-tema="system" class="fs-tema-opcao" aria-pressed="false">Sistema</button>
         </div>
       </div>
-    </div>
+    </section>
 
-    <div class="fs-surface fs-animate-in" style="padding:24px; margin-bottom:16px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:18px;">
-        <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-          <div style="width:40px;height:40px;border-radius:11px;background:var(--fs-surface-2);display:grid;place-items:center;flex-shrink:0;">
+    <!-- Categorias -->
+    <section class="fs-surface fs-animate-in" style="padding:22px;margin-bottom:16px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div style="width:40px;height:40px;border-radius:11px;background:var(--fs-indigo-soft);color:var(--fs-indigo);display:grid;place-items:center;">
             <i data-lucide="tags" class="w-5 h-5"></i>
           </div>
           <div>
-            <p style="font-size:.85rem;font-weight:600;">Categorias</p>
-            <p style="font-size:.78rem;color:var(--fs-text-muted);margin-top:3px;">Organize categorias de receitas e despesas usadas nos lançamentos.</p>
+            <p style="font-size:0.9rem;font-weight:600;">Categorias</p>
+            <p style="font-size:0.78rem;color:var(--fs-text-muted);">Gerencie categorias de receitas, despesas e itens essenciais.</p>
           </div>
         </div>
-        <a href="categories.html" class="fs-btn fs-btn-secondary" style="white-space:nowrap;">Gerenciar</a>
+        <a href="categories.html" class="fs-btn fs-btn-secondary">Gerenciar</a>
       </div>
-    </div>
+    </section>
 
-    <div class="fs-surface fs-animate-in" style="padding:24px;">
-      <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px 16px; gap:12px;">
-        <div class="fs-empty-icon"><i data-lucide="settings-2" class="w-6 h-6"></i></div>
-        <p style="font-weight:600;">Moeda, idioma e outras preferências chegam em breve</p>
-        <p style="font-size:0.85rem; color:var(--fs-text-muted); text-align:center; max-width:380px;">
-          Essas preferências serão conectadas ao perfil e às tabelas de configuração do Supabase.
-        </p>
+    <!-- Preferências Supabase -->
+    <section class="fs-surface fs-animate-in" style="padding:22px;margin-bottom:16px;">
+      <h2 class="fs-display" style="font-size:1rem;font-weight:700;margin-bottom:14px;">Preferências financeiras</h2>
+      <form id="fs-prefs-form" style="display:flex;flex-direction:column;gap:14px;">
+        <div id="fs-prefs-erro" class="fs-alert-error" hidden role="alert"></div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <label>
+            <span class="fs-label">Horizonte de recorrências (meses)</span>
+            <input id="fs-pref-horizonte" class="fs-input fs-mono" type="number" min="1" max="120" value="12" />
+          </label>
+          <label>
+            <span class="fs-label">Fuso horário</span>
+            <select id="fs-pref-timezone" class="fs-input">
+              <option value="America/Sao_Paulo">America/Sao_Paulo</option>
+              <option value="America/Manaus">America/Manaus</option>
+              <option value="America/Fortaleza">America/Fortaleza</option>
+              <option value="UTC">UTC</option>
+            </select>
+          </label>
+          <label>
+            <span class="fs-label">Moeda padrão</span>
+            <select id="fs-pref-currency" class="fs-input">
+              <option value="BRL">BRL (R$)</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+            </select>
+          </label>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;">
+          <button id="fs-prefs-save" type="submit" class="fs-btn fs-btn-primary">Salvar preferências</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Segurança -->
+    <section class="fs-surface fs-animate-in" style="padding:22px;">
+      <h2 class="fs-display" style="font-size:1rem;font-weight:700;margin-bottom:14px;">Segurança e sessão</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button id="fs-settings-reset-pw" type="button" class="fs-btn fs-btn-secondary">
+          <i data-lucide="key-round" class="w-4 h-4"></i> Redefinir senha por e-mail
+        </button>
+        <button id="fs-settings-logout" type="button" class="fs-btn fs-btn-secondary" style="color:var(--fs-rose);">
+          <i data-lucide="log-out" class="w-4 h-4"></i> Sair da conta
+        </button>
       </div>
-    </div>
+    </section>
   </main>
 
   <script type="module">
     import { iniciarPagina } from '../js/app.js';
-    import { aplicarTema } from '../js/modules/utils.js';
+    import { inicializarConfiguracoes } from '../js/modules/settings.js';
 
-    iniciarPagina('settings', () => {
-      document.querySelectorAll('.fs-tema-opcao').forEach((btn) => {
-        btn.addEventListener('click', () => aplicarTema(btn.dataset.tema));
-      });
+    iniciarPagina('settings', (user) => {
       if (window.lucide) window.lucide.createIcons();
+      inicializarConfiguracoes(user);
     });
   </script>
 </body>

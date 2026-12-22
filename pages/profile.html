@@ -4,21 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FinScore — Perfil</title>
-
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/icon.svg" />
+  <link rel="manifest" href="../manifest.json" />
+  <meta name="theme-color" content="#4F46E5" />
   <link rel="stylesheet" href="../css/variables.css" />
   <link rel="stylesheet" href="../css/style.css" />
-
   <script>
-    (function () {
-      const salvo = localStorage.getItem('fs-theme') || 'system';
-      const escuro = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.setAttribute('data-theme', salvo === 'system' ? (escuro ? 'dark' : 'light') : salvo);
+    (function(){
+      const s=localStorage.getItem('fs-theme')||'system';
+      const d=window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme',s==='system'?(d?'dark':'light'):s);
     })();
   </script>
 </head>
@@ -26,84 +26,87 @@
   <div id="sidebar-root"></div>
   <div id="navbar-root" class="lg:pl-[var(--fs-sidebar-w)]"></div>
 
-  <main class="lg:pl-[var(--fs-sidebar-w)] p-5 lg:p-8" style="max-width:900px; margin:0 auto;">
-    <div style="margin-bottom:24px;" class="fs-animate-in">
-      <h1 class="fs-display" style="font-size:1.6rem; font-weight:700;">Perfil</h1>
-      <p style="color:var(--fs-text-muted); font-size:0.9rem; margin-top:4px;">Seus dados de conta.</p>
-    </div>
+  <main class="lg:pl-[var(--fs-sidebar-w)] p-4 sm:p-6 lg:p-8" style="max-width:920px;margin:0 auto;">
+    <section class="fs-animate-in" style="margin-bottom:22px;">
+      <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;color:var(--fs-text-muted);text-transform:uppercase;margin-bottom:4px;">Conta</p>
+      <h1 class="fs-display" style="font-size:1.75rem;font-weight:700;">Perfil</h1>
+      <p style="color:var(--fs-text-muted);font-size:0.88rem;margin-top:4px;">Seus dados e metas financeiras pessoais.</p>
+    </section>
 
-    <div class="fs-surface fs-animate-in" style="padding:28px;">
+    <div id="fs-profile-erro" class="fs-alert-error" hidden style="margin-bottom:16px;" role="alert"></div>
+
+    <div class="fs-surface fs-animate-in" style="padding:26px;">
       <div id="fs-profile-skeleton"></div>
 
       <div id="fs-profile-conteudo" style="display:none;">
-        <div style="display:flex; align-items:center; gap:16px; margin-bottom:24px;">
-          <img id="fs-profile-foto" src="" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover; display:none;" />
-          <div id="fs-profile-iniciais" style="width:64px;height:64px;border-radius:50%;background:var(--fs-gradient);color:#fff;display:none;align-items:center;justify-content:center;font-weight:700;font-size:1.4rem;"></div>
+        <div style="display:flex;align-items:center;gap:16px;padding-bottom:22px;border-bottom:1px solid var(--fs-border);margin-bottom:22px;">
+          <img id="fs-profile-foto" src="" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;display:none;" />
+          <div id="fs-profile-iniciais" style="width:64px;height:64px;border-radius:50%;background:var(--fs-gradient);color:#fff;display:none;place-items:center;font-weight:700;font-size:1.5rem;"></div>
           <div>
-            <p id="fs-profile-nome" class="fs-display" style="font-size:1.2rem; font-weight:700;">—</p>
-            <p id="fs-profile-email" style="font-size:0.85rem; color:var(--fs-text-muted);">—</p>
+            <p id="fs-profile-nome" class="fs-display" style="font-size:1.25rem;font-weight:700;">—</p>
+            <p id="fs-profile-email" style="font-size:0.86rem;color:var(--fs-text-muted);">—</p>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <p style="font-size:0.75rem; color:var(--fs-text-muted); margin-bottom:4px;">Salário</p>
-            <p class="fs-mono" style="font-weight:600;" id="fs-profile-salario">Não informado</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" style="margin-bottom:26px;">
+          <div style="padding:14px;border-radius:var(--fs-radius-md);background:var(--fs-surface-2);">
+            <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-bottom:4px;">Renda mensal</p>
+            <p class="fs-mono" style="font-weight:700;" id="fs-profile-salario">—</p>
           </div>
-          <div>
-            <p style="font-size:0.75rem; color:var(--fs-text-muted); margin-bottom:4px;">Meta mensal</p>
-            <p class="fs-mono" style="font-weight:600;" id="fs-profile-meta">Não informado</p>
+          <div style="padding:14px;border-radius:var(--fs-radius-md);background:var(--fs-surface-2);">
+            <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-bottom:4px;">Orçamento mensal</p>
+            <p class="fs-mono" style="font-weight:700;" id="fs-profile-meta">—</p>
           </div>
-          <div>
-            <p style="font-size:0.75rem; color:var(--fs-text-muted); margin-bottom:4px;">Objetivo de economia</p>
-            <p class="fs-mono" style="font-weight:600;" id="fs-profile-objetivo">Não informado</p>
+          <div style="padding:14px;border-radius:var(--fs-radius-md);background:var(--fs-surface-2);">
+            <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-bottom:4px;">Objetivo de economia</p>
+            <p class="fs-mono" style="font-weight:700;" id="fs-profile-objetivo">—</p>
           </div>
-          <div>
-            <p style="font-size:0.75rem; color:var(--fs-text-muted); margin-bottom:4px;">Conta criada em</p>
-            <p class="fs-mono" style="font-weight:600;" id="fs-profile-criado">—</p>
+          <div style="padding:14px;border-radius:var(--fs-radius-md);background:var(--fs-surface-2);">
+            <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-bottom:4px;">Conta criada em</p>
+            <p class="fs-mono" style="font-weight:700;" id="fs-profile-criado">—</p>
           </div>
         </div>
 
-        <button class="fs-btn fs-btn-secondary" style="margin-top:24px;" disabled title="Edição chega na etapa de Configurações">
-          <i data-lucide="pencil" class="w-4 h-4"></i> Editar perfil
-        </button>
+        <h2 class="fs-display" style="font-size:1.05rem;font-weight:700;margin-bottom:14px;">Editar informações</h2>
+        <form id="fs-profile-form" style="display:flex;flex-direction:column;gap:14px;">
+          <div id="fs-profile-form-erro" class="fs-alert-error" hidden role="alert"></div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label>
+              <span class="fs-label">Nome de exibição</span>
+              <input id="fs-edit-nome" class="fs-input" type="text" maxlength="80" placeholder="Seu nome" />
+            </label>
+            <label>
+              <span class="fs-label">Renda mensal (R$)</span>
+              <input id="fs-edit-salario" class="fs-input fs-mono" type="number" step="0.01" min="0" placeholder="0,00" />
+            </label>
+            <label>
+              <span class="fs-label">Meta / Orçamento mensal (R$)</span>
+              <input id="fs-edit-meta" class="fs-input fs-mono" type="number" step="0.01" min="0" placeholder="0,00" />
+            </label>
+            <label>
+              <span class="fs-label">Objetivo de economia (R$)</span>
+              <input id="fs-edit-objetivo" class="fs-input fs-mono" type="number" step="0.01" min="0" placeholder="0,00" />
+            </label>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+            <button id="fs-profile-save-btn" type="submit" class="fs-btn fs-btn-primary">
+              <i data-lucide="save" class="w-4 h-4"></i> Salvar perfil
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   </main>
 
   <script type="module">
     import { iniciarPagina } from '../js/app.js';
-    import { getDocumento } from '../services/firestore.js';
-    import { formatarMoeda, formatarData } from '../js/modules/utils.js';
-    import { skeletonLinhas } from '../components/loader.js';
+    import { inicializarPerfil } from '../js/modules/profile.js';
 
-    document.getElementById('fs-profile-skeleton').innerHTML = skeletonLinhas(4, 44);
-
-    iniciarPagina('profile', async (user) => {
-      const dados = await getDocumento('users', user.uid);
-
-      document.getElementById('fs-profile-nome').textContent = user.displayName || dados?.nome || 'Sem nome';
-      document.getElementById('fs-profile-email').textContent = user.email || '';
-
-      if (user.photoURL) {
-        const foto = document.getElementById('fs-profile-foto');
-        foto.src = user.photoURL;
-        foto.style.display = 'block';
-      } else {
-        const iniciais = document.getElementById('fs-profile-iniciais');
-        iniciais.textContent = (user.displayName || user.email || '?').charAt(0).toUpperCase();
-        iniciais.style.display = 'flex';
-      }
-
-      if (dados?.salario) document.getElementById('fs-profile-salario').textContent = formatarMoeda(dados.salario);
-      if (dados?.metaMensal) document.getElementById('fs-profile-meta').textContent = formatarMoeda(dados.metaMensal);
-      if (dados?.objetivoEconomia) document.getElementById('fs-profile-objetivo').textContent = formatarMoeda(dados.objetivoEconomia);
-      if (dados?.createdAt) document.getElementById('fs-profile-criado').textContent = formatarData(dados.createdAt);
-
-      document.getElementById('fs-profile-skeleton').style.display = 'none';
-      document.getElementById('fs-profile-conteudo').style.display = 'block';
-
+    iniciarPagina('profile', (user) => {
       if (window.lucide) window.lucide.createIcons();
+      inicializarPerfil(user);
     });
   </script>
 </body>

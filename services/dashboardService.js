@@ -1,25 +1,20 @@
 import { exigirSupabase } from "../src/core/supabase/client.js";
+import { hojeISO, adicionarDiasISO } from "../js/modules/utils.js";
 import { listarContas, formatarSaldo } from "./accountService.js";
+import { listarCategorias } from "./categoryService.js";
+import { calcularResumoLiquido } from "./expenseService.js";
 
-function dataLocalISO(data = new Date()) {
-  const ano = data.getFullYear();
-  const mes = String(data.getMonth() + 1).padStart(2, "0");
-  const dia = String(data.getDate()).padStart(2, "0");
-  return `${ano}-${mes}-${dia}`;
+function inicioDoMesISO(data = new Date()) {
+  return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
-function inicioDoMes(data = new Date()) {
-  return new Date(data.getFullYear(), data.getMonth(), 1);
-}
-
-function fimDoMes(data = new Date()) {
+function fimDoMesDate(data = new Date()) {
   return new Date(data.getFullYear(), data.getMonth() + 1, 0);
 }
 
-function somarPorDirecao(transacoes, direcao) {
-  return transacoes
-    .filter((item) => item.direction === direcao)
-    .reduce((total, item) => total + Number(item.amount_cents || 0), 0);
+function fimDoMesISO(data = new Date()) {
+  const fim = fimDoMesDate(data);
+  return `${fim.getFullYear()}-${String(fim.getMonth() + 1).padStart(2, "0")}-${String(fim.getDate()).padStart(2, "0")}`;
 }
 
 export async function obterResumoDashboard() {
@@ -28,90 +23,117 @@ export async function obterResumoDashboard() {
   const { error: materializeError } = await client.rpc("materialize_my_recurrences");
   if (materializeError) throw materializeError;
 
-  const contas = await listarContas();
-
   const hoje = new Date();
-  const hojeISO = dataLocalISO(hoje);
-  const inicioISO = dataLocalISO(inicioDoMes(hoje));
-  const fimISO = dataLocalISO(fimDoMes(hoje));
-  const limite30 = new Date(hoje);
-  limite30.setDate(limite30.getDate() + 30);
-  const limite30ISO = dataLocalISO(limite30);
+  const hojeStr = hojeISO();
+  const inicioMesStr = inicioDoMesISO(hoje);
+  const fimMesStr = fimDoMesISO(hoje);
+  const limite30Str = adicionarDiasISO(30, hojeStr);
 
-  const [{ data: transacoes, error: transacoesError }, { data: compromissos, error: compromissosError }] =
-    await Promise.all([
-      client
-        .from("transactions")
-        .select("id,account_id,kind,direction,amount_cents,occurred_on,budget_on,description,transfer_id")
-        .lte("occurred_on", hojeISO)
-        .order("occurred_on", { ascending: true }),
-      client
-        .from("commitments")
-        .select("id,account_id,category_id,kind,status,amount_cents,due_on,description")
-        .in("status", ["planned", "confirmed"])
-        .gte("due_on", hojeISO)
-        .order("due_on", { ascending: true }),
-    ]);
+  const [contas, categorias, transacoesRes, compromissosRes] = await Promise.all([
+    listarContas(),
+    listarCategorias({ incluirArquivadas: true }),
+    client
+      .from("transactions")
+      .select(
+        "id,account_id,category_id,kind,direction,amount_cents,occurred_on,budget_on,description,transfer_id,original_transaction_id,metadata"
+      )
+      .lte("occurred_on", hojeStr)
+      .order("occurred_on", { ascending: true }),
+    client
+      .from("commitments")
+      .select(
+        "id,account_id,category_id,kind,status,amount_cents,due_on,description,recurrence_rule_id"
+      )
+      .in("status", ["planned", "confirmed"])
+      .order("due_on", { ascending: true }),
+  ]);
 
-  if (transacoesError) throw transacoesError;
-  if (compromissosError) throw compromissosError;
+  if (transacoesRes.error) throw transacoesRes.error;
+  if (compromissosRes.error) throw compromissosRes.error;
 
-  const realizados = (transacoes || []).filter(
-    (item) =>
-      item.kind !== "opening_balance" &&
-      item.kind !== "transfer" &&
-      !item.transfer_id
+  const contasPorId = new Map(contas.map((c) => [c.id, c]));
+  const categoriasPorId = new Map(categorias.map((c) => [c.id, c]));
+
+  const todasTransacoes = (transacoesRes.data || []).map((t) => ({
+    ...t,
+    amount_cents: Number(t.amount_cents || 0),
+    conta: contasPorId.get(t.account_id) || null,
+    categoria: categoriasPorId.get(t.category_id) || null,
+  }));
+
+  const realizadosSemAbertura = todasTransacoes.filter(
+    (item) => item.kind !== "opening_balance" && item.kind !== "transfer" && !item.transfer_id
   );
 
-  const realizadosDoMes = realizados.filter(
-    (item) => item.occurred_on >= inicioISO && item.occurred_on <= fimISO
+  const realizadosDoMes = realizadosSemAbertura.filter(
+    (item) => item.occurred_on >= inicioMesStr && item.occurred_on <= fimMesStr
   );
 
-  const receitasMesCents = somarPorDirecao(realizadosDoMes, "credit");
-  const despesasMesCents = somarPorDirecao(realizadosDoMes, "debit");
+  const resumoMes = calcularResumoLiquido(realizadosDoMes);
+  const receitasMesCents = resumoMes.receitasCents;
+  const despesasMesCents = resumoMes.despesasCents;
 
-  const compromissosFuturos = (compromissos || []).filter(
-    (item) => item.due_on >= hojeISO
-  );
+  const todosCompromissos = (compromissosRes.data || []).map((c) => ({
+    ...c,
+    amount_cents: Number(c.amount_cents || 0),
+    conta: contasPorId.get(c.account_id) || null,
+    categoria: categoriasPorId.get(c.category_id) || null,
+  }));
 
-  const comprometidoCents = compromissosFuturos
-    .filter((item) => item.kind === "expense")
-    .reduce((total, item) => total + Number(item.amount_cents || 0), 0);
+  const compromissosAtrasados = todosCompromissos.filter((item) => item.due_on < hojeStr);
+  const compromissosFuturosTodos = todosCompromissos.filter((item) => item.due_on >= hojeStr);
+  const compromissos30Dias = compromissosFuturosTodos.filter((item) => item.due_on <= limite30Str);
 
-  const compromissos30Dias = compromissosFuturos.filter(
-    (item) => item.due_on <= limite30ISO
-  );
-
-  const entradasFuturasCents = compromissos30Dias
+  const entradasFuturas30Cents = compromissos30Dias
     .filter((item) => item.kind === "income")
-    .reduce((total, item) => total + Number(item.amount_cents || 0), 0);
+    .reduce((total, item) => total + item.amount_cents, 0);
 
-  const saidasFuturasCents = compromissos30Dias
+  const saidasFuturas30Cents = compromissos30Dias
     .filter((item) => item.kind === "expense")
-    .reduce((total, item) => total + Number(item.amount_cents || 0), 0);
+    .reduce((total, item) => total + item.amount_cents, 0);
+
+  const comprometido30DiasCents = saidasFuturas30Cents;
+
+  const atrasadosLiquidoCents = compromissosAtrasados.reduce((total, item) => {
+    return item.kind === "income" ? total + item.amount_cents : total - item.amount_cents;
+  }, 0);
 
   const saldoDisponivelCents = contas
     .filter((conta) => conta.include_in_cash !== false)
     .reduce((total, conta) => total + Number(conta.balance_cents || 0), 0);
 
-  const previsao30DiasCents =
-    saldoDisponivelCents + entradasFuturasCents - saidasFuturasCents;
+  const patrimonioLiquidoCents = contas
+    .filter((conta) => conta.include_in_net_worth !== false)
+    .reduce((total, conta) => total + Number(conta.balance_cents || 0), 0);
 
+  const previsao30DiasCents =
+    saldoDisponivelCents + entradasFuturas30Cents - saidasFuturas30Cents + atrasadosLiquidoCents;
+
+  // Fluxo diário do mês (líquido de estornos, sem transferências)
   const porDia = new Map();
   for (const item of realizadosDoMes) {
-    const dia = Number(item.occurred_on.slice(-2));
-    if (!porDia.has(dia)) {
-      porDia.set(dia, { income: 0, expense: 0 });
+    const dia = Number(item.occurred_on.slice(8, 10));
+    if (!porDia.has(dia)) porDia.set(dia, { income: 0, expense: 0 });
+    const ac = porDia.get(dia);
+
+    if (item.kind === "reversal") {
+      const revKind = item.metadata?.reversed_kind;
+      if (revKind === "income" || (!revKind && item.direction === "debit")) {
+        ac.income = Math.max(0, ac.income - item.amount_cents);
+      } else if (revKind === "expense" || (!revKind && item.direction === "credit")) {
+        ac.expense = Math.max(0, ac.expense - item.amount_cents);
+      }
+      continue;
     }
 
-    const acumulado = porDia.get(dia);
-    const amount = Number(item.amount_cents || 0);
-
-    if (item.direction === "credit") acumulado.income += amount;
-    if (item.direction === "debit") acumulado.expense += amount;
+    if (item.kind === "income" || item.direction === "credit") {
+      ac.income += item.amount_cents;
+    } else if (item.kind === "expense" || item.direction === "debit") {
+      ac.expense += item.amount_cents;
+    }
   }
 
-  const diasDoMes = fimDoMes(hoje).getDate();
+  const diasDoMes = fimDoMesDate(hoje).getDate();
   const fluxo = [];
   for (let dia = 1; dia <= diasDoMes; dia += 1) {
     const valores = porDia.get(dia) || { income: 0, expense: 0 };
@@ -120,13 +142,29 @@ export async function obterResumoDashboard() {
 
   return {
     contas,
+    categorias,
     saldoDisponivelCents,
+    patrimonioLiquidoCents,
     receitasMesCents,
     despesasMesCents,
-    comprometidoCents,
-    compromissos: compromissosFuturos.slice(0, 5),
+    despesasEssenciaisMesCents: resumoMes.essenciaisCents,
+    despesasNaoEssenciaisMesCents: resumoMes.naoEssenciaisCents,
+    comprometido30DiasCents,
+    comprometidoCents: comprometido30DiasCents,
+    entradasFuturas30Cents,
+    saidasFuturas30Cents,
+    atrasadosLiquidoCents,
     previsao30DiasCents,
     fluxo,
+    compromissosAtrasados,
+    compromissosFuturos: compromissosFuturosTodos.slice(0, 6),
+    compromissos: compromissosFuturosTodos.slice(0, 6),
+    totalCompromissos30Dias: compromissos30Dias.length,
+    onboarding: {
+      temContas: contas.length > 0,
+      temLancamentos: realizadosSemAbertura.length > 0,
+      temCompromissos: todosCompromissos.length > 0,
+    },
     formatarSaldo,
   };
 }

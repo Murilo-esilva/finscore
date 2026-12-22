@@ -8,42 +8,29 @@ import {
   criarRecorrencia,
   atualizarRecorrencia,
   encerrarRecorrencia,
-  rotuloTipoConta,
-} from "../../services/planningService.js?v=20261007-planning7";
-import { listarContas } from "../../services/accountService.js";
+} from "../../services/planningService.js";
+import { listarContas, rotuloTipoConta } from "../../services/accountService.js";
+import { abrirModalEfetivar } from "../../components/settleModal.js";
+import { confirmar } from "../../components/modal.js";
+import { showToast } from "../../components/toast.js";
+import { skeletonLinhas } from "../../components/loader.js";
+import {
+  esc,
+  formatarCentavos,
+  formatarDataISO,
+  hojeISO,
+  adicionarDiasISO,
+  diasEntreISO,
+  parseCentavosInput,
+  traduzirErroSupabase,
+} from "./utils.js";
 
-const moeda = (cents) =>
-  new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(Number(cents || 0) / 100);
-
-const esc = (value = "") =>
-  String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-
+let contasDisponiveis = [];
 let categoriasDisponiveis = [];
-
-function hojeISO() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function adicionarDiasISO(dias) {
-  const d = new Date();
-  d.setDate(d.getDate() + dias);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function formatarData(data) {
-  if (!data) return "—";
-  const [ano, mes, dia] = data.split("-");
-  return `${dia}/${mes}/${ano}`;
-}
+let atrasadosLista = [];
+let proximosLista = [];
+let recorrenciasLista = [];
+let listenerDataRegistrado = false;
 
 function rotuloFrequencia(frequency, interval) {
   const valor = Number(interval || 1);
@@ -55,90 +42,100 @@ function rotuloFrequencia(frequency, interval) {
   return mapa[frequency] || frequency;
 }
 
-
-function limparEstadoEdicao() {
-  document.getElementById("fs-compromisso-id").value = "";
-  document.getElementById("fs-recorrencia-id").value = "";
-  document.getElementById("fs-titulo-compromisso").textContent = "Novo compromisso";
-  document.getElementById("fs-btn-salvar-compromisso").textContent = "Salvar compromisso";
-  const recorrente = document.getElementById("fs-compromisso-recorrente");
-  if (recorrente) {
-    recorrente.checked = false;
-    recorrente.disabled = false;
-  }
-  document.getElementById("fs-recorrencia-opcoes").hidden = true;
-  alternarDiaRecorrencia();
+function alternarDiaRecorrencia() {
+  const freq = document.getElementById("fs-recorrencia-frequencia")?.value;
+  const wrap = document.getElementById("fs-recorrencia-dia");
+  if (wrap) wrap.style.display = freq === "monthly" ? "block" : "none";
 }
 
-function prepararModal(categoria = null, recorrencia = null) {
+function atualizarCategoriasPorTipo() {
+  const tipo = document.getElementById("fs-compromisso-tipo")?.value || "expense";
+  const select = document.getElementById("fs-compromisso-categoria");
+  if (!select) return;
+
+  const filtradas = categoriasDisponiveis.filter((c) => !c.archived_at && c.nature === tipo);
+  select.required = tipo === "expense";
+  select.innerHTML =
+    `<option value="">${tipo === "expense" ? "Selecione uma categoria" : "Sem categoria (opcional)"}</option>` +
+    filtradas.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+}
+
+function renderizarContasSelect() {
+  const select = document.getElementById("fs-compromisso-conta");
+  if (!select) return;
+  select.innerHTML = contasDisponiveis.length
+    ? contasDisponiveis
+        .map((c) => `<option value="${esc(c.id)}">${esc(c.name)} — ${esc(rotuloTipoConta(c.type))}</option>`)
+        .join("")
+    : `<option value="">Cadastre uma conta primeiro</option>`;
+}
+
+function prepararModal(compromisso = null, recorrencia = null) {
   const modal = document.getElementById("fs-modal-compromisso");
   const form = document.getElementById("fs-form-compromisso");
   const erro = document.getElementById("fs-form-compromisso-erro");
-  if (!modal) return;
+  if (!modal || !form) return;
 
-  form?.reset();
+  form.reset();
   if (erro) erro.hidden = true;
-  limparEstadoEdicao();
 
-  const id = categoria?.id || "";
-  const ruleId = recorrencia?.id || "";
-  const template = recorrencia?.template || null;
+  document.getElementById("fs-compromisso-id").value = compromisso?.id || "";
+  document.getElementById("fs-recorrencia-id").value = recorrencia?.id || "";
 
-  document.getElementById("fs-compromisso-id").value = id;
-  document.getElementById("fs-recorrencia-id").value = ruleId;
+  const recorrenteChk = document.getElementById("fs-compromisso-recorrente");
+  const recOpcoes = document.getElementById("fs-recorrencia-opcoes");
 
-  if (categoria) {
+  if (compromisso) {
     document.getElementById("fs-titulo-compromisso").textContent = "Editar compromisso";
     document.getElementById("fs-btn-salvar-compromisso").textContent = "Salvar alterações";
-    document.getElementById("fs-compromisso-tipo").value = categoria.kind || "expense";
-    document.getElementById("fs-compromisso-conta").value = categoria.account_id || "";
-    document.getElementById("fs-compromisso-categoria").value = categoria.category_id || "";
-    document.getElementById("fs-compromisso-valor").value = Number(categoria.amount_cents || 0) / 100;
-    document.getElementById("fs-compromisso-data").value = categoria.due_on || "";
-    document.getElementById("fs-compromisso-descricao").value = categoria.description || "";
-    const recorrente = document.getElementById("fs-compromisso-recorrente");
-    recorrente.checked = false;
-    recorrente.disabled = true;
-    document.getElementById("fs-recorrencia-opcoes").hidden = true;
+    document.getElementById("fs-compromisso-tipo").value = compromisso.kind || "expense";
+    document.getElementById("fs-compromisso-conta").value = compromisso.account_id || "";
     atualizarCategoriasPorTipo();
-    document.getElementById("fs-compromisso-categoria").value = categoria.category_id || "";
+    document.getElementById("fs-compromisso-categoria").value = compromisso.category_id || "";
+    document.getElementById("fs-compromisso-valor").value = (Number(compromisso.amount_cents || 0) / 100).toFixed(2);
+    document.getElementById("fs-compromisso-data").value = compromisso.due_on || "";
+    document.getElementById("fs-compromisso-descricao").value = compromisso.description || "";
+    recorrenteChk.checked = false;
+    recorrenteChk.disabled = true;
+    recOpcoes.hidden = true;
   } else if (recorrencia) {
+    const t = recorrencia.template || {};
     document.getElementById("fs-titulo-compromisso").textContent = "Editar recorrência";
     document.getElementById("fs-btn-salvar-compromisso").textContent = "Salvar recorrência";
-
-    document.getElementById("fs-compromisso-tipo").value = template?.kind || "expense";
-    document.getElementById("fs-compromisso-conta").value = template?.account_id || "";
+    document.getElementById("fs-compromisso-tipo").value = t.kind || "expense";
+    document.getElementById("fs-compromisso-conta").value = t.account_id || "";
     atualizarCategoriasPorTipo();
-    document.getElementById("fs-compromisso-categoria").value = template?.category_id || "";
-    document.getElementById("fs-compromisso-valor").value = Number(template?.amount_cents || 0) / 100;
-    document.getElementById("fs-compromisso-data").value = recorrencia.anchor_date || "";
-    document.getElementById("fs-compromisso-descricao").value = template?.description || "";
-
-    const recorrente = document.getElementById("fs-compromisso-recorrente");
-    recorrente.checked = true;
-    recorrente.disabled = true;
-    document.getElementById("fs-recorrencia-opcoes").hidden = false;
+    document.getElementById("fs-compromisso-categoria").value = t.category_id || "";
+    document.getElementById("fs-compromisso-valor").value = (Number(t.amount_cents || 0) / 100).toFixed(2);
+    document.getElementById("fs-compromisso-data").value = recorrencia.anchor_date || hojeISO();
+    document.getElementById("fs-compromisso-descricao").value = t.description || "";
+    recorrenteChk.checked = true;
+    recorrenteChk.disabled = true;
+    recOpcoes.hidden = false;
     document.getElementById("fs-recorrencia-frequencia").value = recorrencia.frequency || "monthly";
     document.getElementById("fs-recorrencia-intervalo").value = recorrencia.interval_count || 1;
     document.getElementById("fs-recorrencia-dia-valor").value = recorrencia.day_of_month || "";
     document.getElementById("fs-recorrencia-fim").value = recorrencia.ends_on || "";
     document.getElementById("fs-recorrencia-quantidade").value = recorrencia.max_occurrences || "";
     alternarDiaRecorrencia();
+  } else {
+    document.getElementById("fs-titulo-compromisso").textContent = "Novo compromisso";
+    document.getElementById("fs-btn-salvar-compromisso").textContent = "Salvar compromisso";
+    atualizarCategoriasPorTipo();
+    document.getElementById("fs-compromisso-data").value = adicionarDiasISO(1);
+    document.getElementById("fs-recorrencia-frequencia").value = "monthly";
+    document.getElementById("fs-recorrencia-intervalo").value = "1";
+    document.getElementById("fs-recorrencia-dia-valor").value = String(new Date().getDate());
+    recorrenteChk.checked = false;
+    recorrenteChk.disabled = false;
+    recOpcoes.hidden = true;
+    alternarDiaRecorrencia();
   }
 
+  modal.hidden = false;
   modal.setAttribute("aria-hidden", "false");
-  modal.style.display = "grid";
+  modal.style.display = "flex";
   requestAnimationFrame(() => document.getElementById("fs-compromisso-descricao")?.focus());
-}
-
-function abrirModal() {
-  prepararModal();
-  const data = document.getElementById("fs-compromisso-data");
-  if (data) data.value = adicionarDiasISO(1);
-  document.getElementById("fs-recorrencia-frequencia").value = "monthly";
-  document.getElementById("fs-recorrencia-intervalo").value = "1";
-  document.getElementById("fs-recorrencia-dia-valor").value = String(new Date().getDate());
-  alternarDiaRecorrencia();
 }
 
 function fecharModal() {
@@ -148,262 +145,235 @@ function fecharModal() {
   if (!modal) return;
   modal.setAttribute("aria-hidden", "true");
   modal.style.display = "none";
+  modal.hidden = true;
   form?.reset();
   if (erro) erro.hidden = true;
 }
 
-function atualizarCategoriasPorTipo() {
-  const tipo = document.getElementById("fs-compromisso-tipo")?.value || "expense";
-  const select = document.getElementById("fs-compromisso-categoria");
-  if (!select) return;
+function linhaCompromissoHTML(item, { atrasado = false } = {}) {
+  const isReceita = item.kind === "income";
+  const hoje = hojeISO();
+  const dias = atrasado ? diasEntreISO(item.due_on, hoje) : 0;
+  const editavel = !item.recurrence_rule_id;
 
-  const categorias = categoriasDisponiveis.filter((categoria) => categoria.nature === tipo);
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 20px;border-bottom:1px solid var(--fs-border);flex-wrap:wrap;">
+      <div style="min-width:0;flex:1;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong style="font-size:0.9rem;">${esc(item.description)}</strong>
+          ${atrasado ? `<span class="fs-badge fs-badge-rose">${dias} dia(s) em atraso</span>` : ""}
+          ${item.recurrence_rule_id ? `<span class="fs-badge fs-badge-indigo">Recorrente</span>` : ""}
+        </div>
+        <p style="font-size:0.74rem;color:var(--fs-text-muted);margin-top:3px;">
+          ${atrasado ? "Venceu em" : "Vence em"} ${formatarDataISO(item.due_on)}
+          ${item.conta?.name ? ` · ${esc(item.conta.name)}` : ""}
+          ${item.categoria?.name ? ` · ${esc(item.categoria.name)}` : ""}
+        </p>
+      </div>
 
-  select.required = tipo === "expense";
-  select.innerHTML =
-    '<option value="">Selecione uma categoria</option>' +
-    categorias
-      .map((categoria) => `<option value="${esc(categoria.id)}">${esc(categoria.name)}</option>`)
-      .join("");
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong class="fs-mono" style="font-size:0.92rem;color:${isReceita ? "var(--fs-teal)" : "var(--fs-rose)"};white-space:nowrap;">
+          ${isReceita ? "+" : "-"} ${formatarCentavos(item.amount_cents)}
+        </strong>
+
+        <button type="button" class="fs-btn fs-btn-sm ${isReceita ? "fs-btn-success" : "fs-btn-primary"} fs-btn-settle-comp" data-id="${esc(item.id)}">
+          ${isReceita ? "Receber" : "Pagar"}
+        </button>
+
+        ${editavel ? `
+          <button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-edit-comp" data-id="${esc(item.id)}" title="Editar" aria-label="Editar">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
+          </button>` : ""}
+
+        <button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-cancel-comp" data-id="${esc(item.id)}" title="Cancelar compromisso" aria-label="Cancelar compromisso" style="color:var(--fs-rose);">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>`;
 }
 
-function alternarRecorrencia() {
-  const recorrente = document.getElementById("fs-compromisso-recorrente")?.checked;
-  const opcoes = document.getElementById("fs-recorrencia-opcoes");
-  const data = document.getElementById("fs-recorrencia-fim");
-  const quantidade = document.getElementById("fs-recorrencia-quantidade");
+function vincularAcoes(container, lista) {
+  container.querySelectorAll(".fs-btn-settle-comp").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = lista.find((c) => c.id === btn.dataset.id);
+      if (item) {
+        abrirModalEfetivar(item, { contas: contasDisponiveis, categorias: categoriasDisponiveis });
+      }
+    });
+  });
 
-  if (opcoes) opcoes.hidden = !recorrente;
-  if (!recorrente) {
-    if (data) data.value = "";
-    if (quantidade) quantidade.value = "";
+  container.querySelectorAll(".fs-btn-edit-comp").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = lista.find((c) => c.id === btn.dataset.id);
+      if (item) prepararModal(item, null);
+    });
+  });
+
+  container.querySelectorAll(".fs-btn-cancel-comp").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const item = lista.find((c) => c.id === btn.dataset.id);
+      if (!item) return;
+
+      const ok = await confirmar({
+        titulo: "Cancelar compromisso",
+        mensagem: item.recurrence_rule_id
+          ? `Cancelar esta ocorrência de "${item.description}" (${formatarDataISO(item.due_on)})? As demais ocorrências da recorrência serão mantidas.`
+          : `Deseja cancelar "${item.description}" de ${formatarCentavos(item.amount_cents)}?`,
+        textoConfirmar: "Cancelar compromisso",
+        textoCancelar: "Voltar",
+        variante: "danger",
+      });
+      if (!ok) return;
+
+      btn.disabled = true;
+      try {
+        await excluirCompromisso(item.id);
+        showToast("Compromisso cancelado.", "success");
+        await carregarDados();
+        window.dispatchEvent(new CustomEvent("finscore:data-changed", { detail: { source: "planning-cancel" } }));
+      } catch (err) {
+        showToast(traduzirErroSupabase(err, "Não foi possível cancelar o compromisso."), "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+}
+
+function renderizarResumo() {
+  const limite7 = adicionarDiasISO(7);
+  const despesasFuturas = [...atrasadosLista, ...proximosLista]
+    .filter((c) => c.kind === "expense")
+    .reduce((s, c) => s + c.amount_cents, 0);
+
+  const proximos7 = proximosLista
+    .filter((c) => c.kind === "expense" && c.due_on <= limite7)
+    .reduce((s, c) => s + c.amount_cents, 0);
+
+  document.getElementById("fs-total-comprometido").textContent = formatarCentavos(despesasFuturas);
+  document.getElementById("fs-total-7dias").textContent = formatarCentavos(proximos7);
+  document.getElementById("fs-total-compromissos").textContent = String(atrasadosLista.length + proximosLista.length);
+  const atrasadosCountEl = document.getElementById("fs-total-atrasados");
+  if (atrasadosCountEl) atrasadosCountEl.textContent = String(atrasadosLista.length);
+}
+
+function renderizarAtrasados() {
+  const sec = document.getElementById("fs-atrasados-section");
+  const lista = document.getElementById("fs-atrasados-lista");
+  const contador = document.getElementById("fs-atrasados-contador");
+  if (!sec || !lista) return;
+
+  if (!atrasadosLista.length) {
+    sec.hidden = true;
+    return;
   }
+
+  sec.hidden = false;
+  if (contador) contador.textContent = `${atrasadosLista.length} item(ns)`;
+  lista.innerHTML = atrasadosLista.map((item) => linhaCompromissoHTML(item, { atrasado: true })).join("");
+  vincularAcoes(lista, atrasadosLista);
 }
 
-function alternarDiaRecorrencia() {
-  const frequencia = document.getElementById("fs-recorrencia-frequencia")?.value;
-  const campo = document.getElementById("fs-recorrencia-dia");
-  const numero = document.getElementById("fs-recorrencia-dia-valor");
-  if (!campo) return;
-
-  const mensal = frequencia === "monthly";
-  campo.hidden = !mensal;
-  if (numero) numero.disabled = !mensal;
-}
-
-function renderizarSelect(id, opcoes, placeholder) {
-  const select = document.getElementById(id);
-  if (!select) return;
-  select.innerHTML =
-    `<option value="">${placeholder}</option>` +
-    opcoes
-      .map((item) => `<option value="${esc(item.id)}">${esc(item.label || item.name)}</option>`)
-      .join("");
-}
-
-function renderizarCompromissos(compromissos) {
+function renderizarProximos() {
   const lista = document.getElementById("fs-compromissos-lista");
   const vazio = document.getElementById("fs-compromissos-vazio");
   const contador = document.getElementById("fs-compromissos-contador");
   if (!lista || !vazio) return;
 
-  if (contador) contador.textContent = `${compromissos.length} compromisso(s)`;
+  if (contador) contador.textContent = `${proximosLista.length} compromisso(s)`;
 
-  if (!compromissos.length) {
+  if (!proximosLista.length) {
     lista.innerHTML = "";
     vazio.hidden = false;
     return;
   }
 
   vazio.hidden = true;
-  lista.innerHTML = compromissos
-    .map((item) => {
-      const receita = item.kind === "income";
-      const tipo = receita ? "Receita" : "Despesa";
-      const sinal = receita ? "+" : "-";
-      const conta = item.conta?.name || "Sem conta";
-      const categoria = item.categoria?.name || "Sem categoria";
-      const recorrente = Boolean(item.recurrence_rule_id);
-      const acoes = recorrente ? `
-        <span style="font-size:.68rem;color:var(--fs-text-muted);">Gerenciado pela recorrência</span>
-      ` : `
-        <div style="display:flex;gap:6px;">
-          <button type="button" class="fs-btn fs-btn-secondary fs-btn-editar-compromisso" data-id="${esc(item.id)}" style="padding:7px 9px;" title="Editar compromisso" aria-label="Editar compromisso">
-            <i data-lucide="pencil" class="w-4 h-4"></i><span class="hidden sm:inline">Editar</span>
-          </button>
-          <button type="button" class="fs-btn fs-btn-secondary fs-btn-excluir-compromisso" data-id="${esc(item.id)}" style="padding:7px 9px;" title="Excluir compromisso" aria-label="Excluir compromisso">
-            <i data-lucide="trash-2" class="w-4 h-4"></i><span class="hidden sm:inline">Excluir</span>
-          </button>
-        </div>`;
-
-      return `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;border-bottom:1px solid var(--fs-border);">
-          <div style="min-width:0;display:flex;align-items:center;gap:12px;">
-            <div style="width:38px;height:38px;border-radius:11px;background:var(--fs-surface-2);display:grid;place-items:center;flex-shrink:0;">
-              <i data-lucide="${receita ? "arrow-down-left" : "calendar-clock"}" class="w-4 h-4"></i>
-            </div>
-            <div style="min-width:0;">
-              <p style="font-size:.82rem;font-weight:600;">${esc(item.description)}</p>
-              <p style="font-size:.68rem;color:var(--fs-text-muted);margin-top:4px;">
-                ${formatarData(item.due_on)} · ${tipo} · ${esc(categoria)} · ${esc(conta)}${recorrente ? ' · Recorrente' : ''}
-              </p>
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:14px;flex-shrink:0;">
-            <strong class="fs-mono" style="font-size:.82rem;white-space:nowrap;">${sinal} ${moeda(item.amount_cents)}</strong>
-            ${acoes}
-          </div>
-        </div>`;
-    })
-    .join("");
-
-  lista.querySelectorAll(".fs-btn-editar-compromisso").forEach((button) => {
-    button.onclick = () => {
-      const item = compromissos.find((value) => String(value.id) === String(button.dataset.id));
-      if (!item) {
-        const erro = document.getElementById("fs-planejamento-erro");
-        if (erro) {
-          erro.hidden = false;
-          erro.textContent = "Não foi possível localizar este compromisso para edição.";
-        }
-        return;
-      }
-      prepararModal(item);
-    };
-  });
-
-  lista.querySelectorAll(".fs-btn-excluir-compromisso").forEach((button) => {
-    button.onclick = async () => {
-      const item = compromissos.find((value) => String(value.id) === String(button.dataset.id));
-      if (!item) return;
-      if (!window.confirm(`Excluir "${item.description}"? O compromisso será cancelado e deixará de entrar na projeção.`)) return;
-
-      button.disabled = true;
-      try {
-        await excluirCompromisso(item.id);
-        await carregarDados();
-      } catch (error) {
-        const erro = document.getElementById("fs-planejamento-erro");
-        if (erro) {
-          erro.hidden = false;
-          erro.textContent = error?.message || "Não foi possível excluir o compromisso.";
-        }
-      } finally {
-        button.disabled = false;
-      }
-    };
-  });
-
-  if (window.lucide) window.lucide.createIcons();
+  lista.innerHTML = proximosLista.map((item) => linhaCompromissoHTML(item, { atrasado: false })).join("");
+  vincularAcoes(lista, proximosLista);
 }
 
-function atualizarResumo(compromissos) {
-  const hoje = hojeISO();
-  const limite = adicionarDiasISO(7);
-
-  const despesas = compromissos
-    .filter((item) => item.kind === "expense")
-    .reduce((soma, item) => soma + Number(item.amount_cents || 0), 0);
-
-  const proximos7 = compromissos
-    .filter((item) => item.kind === "expense" && item.due_on >= hoje && item.due_on <= limite)
-    .reduce((soma, item) => soma + Number(item.amount_cents || 0), 0);
-
-  document.getElementById("fs-total-comprometido").textContent = moeda(despesas);
-  document.getElementById("fs-total-7dias").textContent = moeda(proximos7);
-  document.getElementById("fs-total-compromissos").textContent = String(compromissos.length);
-}
-
-function renderizarRecorrencias(recorrencias) {
+function renderizarRecorrencias() {
   const lista = document.getElementById("fs-recorrencias-lista");
   const vazio = document.getElementById("fs-recorrencias-vazio");
   const contador = document.getElementById("fs-recorrencias-contador");
   if (!lista || !vazio) return;
 
-  if (contador) contador.textContent = `${recorrencias.length} recorrência(s)`;
+  const ativas = recorrenciasLista.filter((r) => r.active !== false);
+  if (contador) contador.textContent = `${ativas.length} ativa(s)`;
 
-  const ativas = recorrencias.filter((item) => item.active);
-  if (!ativas.length) {
+  if (!recorrenciasLista.length) {
     lista.innerHTML = "";
     vazio.hidden = false;
     return;
   }
 
   vazio.hidden = true;
-  lista.innerHTML = ativas
+  lista.innerHTML = recorrenciasLista
     .map((rule) => {
-      const template = rule.template;
-      const nome = template?.description || "Recorrência";
-      const valor = moeda(template?.amount_cents || 0);
-      const tipo = template?.kind === "income" ? "Receita" : "Despesa";
-      const conta = template?.conta?.name || "Sem conta";
-      const frequencia = rotuloFrequencia(rule.frequency, rule.interval_count);
-      const fim = rule.ends_on ? `até ${formatarData(rule.ends_on)}` : "sem data final";
-
+      const t = rule.template;
+      const isReceita = t?.kind === "income";
       return `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;border-bottom:1px solid var(--fs-border);">
-          <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-            <div style="width:38px;height:38px;border-radius:11px;background:var(--fs-surface-2);display:grid;place-items:center;flex-shrink:0;">
-              <i data-lucide="repeat-2" class="w-4 h-4"></i>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 20px;border-bottom:1px solid var(--fs-border);flex-wrap:wrap;${rule.active === false ? "opacity:0.6;" : ""}">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:0.9rem;">${esc(t?.description || "Recorrência")}</strong>
+              <span class="fs-badge ${rule.active === false ? "fs-badge-neutral" : "fs-badge-indigo"}">
+                ${rule.active === false ? "Encerrada" : esc(rotuloFrequencia(rule.frequency, rule.interval_count))}
+              </span>
             </div>
-            <div style="min-width:0;">
-              <p style="font-size:.82rem;font-weight:600;">${esc(nome)}</p>
-              <p style="font-size:.68rem;color:var(--fs-text-muted);margin-top:4px;">${frequencia} · ${tipo} · ${esc(conta)} · ${fim} · próxima geração até ${formatarData(rule.materialized_until)}</p>
-            </div>
+            <p style="font-size:0.74rem;color:var(--fs-text-muted);margin-top:3px;">
+              Início: ${formatarDataISO(rule.anchor_date)}
+              ${rule.ends_on ? ` · Até ${formatarDataISO(rule.ends_on)}` : " · Contínua"}
+              ${t?.conta?.name ? ` · ${esc(t.conta.name)}` : ""}
+            </p>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
-            <strong class="fs-mono" style="font-size:.82rem;white-space:nowrap;">${valor}</strong>
-            <button type="button" class="fs-btn fs-btn-secondary fs-btn-editar-recorrencia" data-id="${esc(rule.id)}" style="padding:7px 9px;" title="Editar recorrência" aria-label="Editar recorrência">
-              <i data-lucide="pencil" class="w-4 h-4"></i><span class="hidden sm:inline">Editar</span>
-            </button>
-            <button type="button" class="fs-btn fs-btn-secondary fs-btn-encerrar-recorrencia" data-id="${esc(rule.id)}" style="padding:7px 9px;" title="Excluir recorrência" aria-label="Excluir recorrência">
-              <i data-lucide="trash-2" class="w-4 h-4"></i><span class="hidden sm:inline">Excluir</span>
-            </button>
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${t ? `<strong class="fs-mono" style="font-size:0.9rem;color:${isReceita ? "var(--fs-teal)" : "var(--fs-text)"};">${formatarCentavos(t.amount_cents)}</strong>` : ""}
+            ${rule.active !== false ? `
+              <button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-edit-rec" data-id="${esc(rule.id)}" title="Editar recorrência">
+                <i data-lucide="pencil" class="w-4 h-4"></i>
+              </button>
+              <button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-stop-rec" data-id="${esc(rule.id)}" title="Encerrar recorrência" style="color:var(--fs-rose);">
+                <i data-lucide="ban" class="w-4 h-4"></i>
+              </button>` : ""}
           </div>
         </div>`;
     })
     .join("");
 
-  lista.querySelectorAll(".fs-btn-editar-recorrencia").forEach((button) => {
-    button.onclick = () => {
-      const rule = recorrencias.find((value) => String(value.id) === String(button.dataset.id));
-      if (!rule) {
-        const erro = document.getElementById("fs-planejamento-erro");
-        if (erro) {
-          erro.hidden = false;
-          erro.textContent = "Não foi possível localizar esta recorrência para edição.";
-        }
-        return;
-      }
-      prepararModal(null, rule);
-    };
+  lista.querySelectorAll(".fs-btn-edit-rec").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const rec = recorrenciasLista.find((r) => r.id === btn.dataset.id);
+      if (rec) prepararModal(null, rec);
+    });
   });
 
-  lista.querySelectorAll(".fs-btn-encerrar-recorrencia").forEach((button) => {
-    button.onclick = async () => {
-      const rule = recorrencias.find((value) => String(value.id) === String(button.dataset.id));
-      if (!rule) return;
+  lista.querySelectorAll(".fs-btn-stop-rec").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const rec = recorrenciasLista.find((r) => r.id === btn.dataset.id);
+      if (!rec) return;
+      const ok = await confirmar({
+        titulo: "Encerrar recorrência",
+        mensagem: `Encerrar "${rec.template?.description || "esta recorrência"}"? Os próximos compromissos pendentes serão cancelados.`,
+        textoConfirmar: "Encerrar",
+        variante: "danger",
+      });
+      if (!ok) return;
 
-      const nome = rule.template?.description || "esta recorrência";
-      if (!window.confirm(`Excluir "${nome}"? Os próximos compromissos dessa recorrência serão cancelados.`)) return;
-
-      button.disabled = true;
+      btn.disabled = true;
       try {
-        await encerrarRecorrencia(rule.id);
+        await encerrarRecorrencia(rec.id);
+        showToast("Recorrência encerrada.", "success");
         await carregarDados();
-      } catch (error) {
-        const erro = document.getElementById("fs-planejamento-erro");
-        if (erro) {
-          erro.hidden = false;
-          erro.textContent = error?.message || "Não foi possível excluir a recorrência.";
-        }
+        window.dispatchEvent(new CustomEvent("finscore:data-changed", { detail: { source: "planning-stop" } }));
+      } catch (err) {
+        showToast(traduzirErroSupabase(err, "Não foi possível encerrar a recorrência."), "error");
       } finally {
-        button.disabled = false;
+        btn.disabled = false;
       }
-    };
+    });
   });
-
-  if (window.lucide) window.lucide.createIcons();
 }
 
 async function carregarDados() {
@@ -414,44 +384,34 @@ async function carregarDados() {
     listarRecorrencias(),
   ]);
 
+  contasDisponiveis = contas || [];
   categoriasDisponiveis = categorias || [];
+  atrasadosLista = compromissos.atrasados || [];
+  proximosLista = compromissos.proximos || [];
+  recorrenciasLista = recorrencias || [];
 
-  renderizarSelect(
-    "fs-compromisso-conta",
-    contas.map((conta) => ({
-      id: conta.id,
-      label: `${conta.name} — ${rotuloTipoConta(conta.type)}`,
-    })),
-    "Selecione uma conta"
-  );
-
+  renderizarContasSelect();
   atualizarCategoriasPorTipo();
-  renderizarCompromissos(compromissos);
-  atualizarResumo(compromissos);
-  renderizarRecorrencias(recorrencias);
+  renderizarResumo();
+  renderizarAtrasados();
+  renderizarProximos();
+  renderizarRecorrencias();
 
-  const botao = document.getElementById("fs-btn-novo-compromisso");
-  if (botao) {
-    botao.disabled = false;
-    botao.onclick = abrirModal;
-  }
+  const btnNovo = document.getElementById("fs-btn-novo-compromisso");
+  if (btnNovo) btnNovo.disabled = false;
+
+  if (window.lucide) window.lucide.createIcons();
 }
 
 export async function inicializarPlanejamento() {
   const erro = document.getElementById("fs-planejamento-erro");
+  const lista = document.getElementById("fs-compromissos-lista");
+  if (lista) lista.innerHTML = `<div style="padding:16px;">${skeletonLinhas(3, 56)}</div>`;
 
-  document.getElementById("fs-fechar-compromisso")?.addEventListener("click", fecharModal);
-  document.getElementById("fs-cancelar-compromisso")?.addEventListener("click", fecharModal);
-  document.getElementById("fs-modal-compromisso")?.addEventListener("click", (event) => {
-    if (event.target.id === "fs-modal-compromisso") fecharModal();
-  });
-  document.getElementById("fs-compromisso-tipo")?.addEventListener("change", atualizarCategoriasPorTipo);
-  document.getElementById("fs-compromisso-recorrente")?.addEventListener("change", alternarRecorrencia);
-  document.getElementById("fs-recorrencia-frequencia")?.addEventListener("change", alternarDiaRecorrencia);
-
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") fecharModal();
-  });
+  if (!listenerDataRegistrado) {
+    listenerDataRegistrado = true;
+    window.addEventListener("finscore:data-changed", () => carregarDados());
+  }
 
   try {
     await carregarDados();
@@ -459,7 +419,7 @@ export async function inicializarPlanejamento() {
     console.error("FinScore Planejamento:", error);
     if (erro) {
       erro.hidden = false;
-      erro.textContent = error?.message || "Não foi possível carregar os compromissos.";
+      erro.textContent = traduzirErroSupabase(error, "Não foi possível carregar o planejamento.");
     }
   }
 }
@@ -468,90 +428,114 @@ export function configurarFormularioCompromisso() {
   const form = document.getElementById("fs-form-compromisso");
   const erro = document.getElementById("fs-form-compromisso-erro");
   if (!form || !erro || form.dataset.configurado === "true") return;
-
   form.dataset.configurado = "true";
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    erro.hidden = true;
+  document.getElementById("fs-btn-novo-compromisso")?.addEventListener("click", () => prepararModal());
+  document.getElementById("fs-fechar-compromisso")?.addEventListener("click", fecharModal);
+  document.getElementById("fs-cancelar-compromisso")?.addEventListener("click", fecharModal);
+  document.getElementById("fs-compromisso-tipo")?.addEventListener("change", atualizarCategoriasPorTipo);
+  document.getElementById("fs-recorrencia-frequencia")?.addEventListener("change", alternarDiaRecorrencia);
 
-    const botao = document.getElementById("fs-btn-salvar-compromisso");
-    if (botao) botao.disabled = true;
+  document.getElementById("fs-compromisso-recorrente")?.addEventListener("change", (e) => {
+    document.getElementById("fs-recorrencia-opcoes").hidden = !e.target.checked;
+    alternarDiaRecorrencia();
+  });
+
+  document.getElementById("fs-modal-compromisso")?.addEventListener("click", (e) => {
+    if (e.target.id === "fs-modal-compromisso") fecharModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const modal = document.getElementById("fs-modal-compromisso");
+    if (e.key === "Escape" && modal?.getAttribute("aria-hidden") === "false") {
+      fecharModal();
+    }
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    erro.hidden = true;
+    const submitBtn = document.getElementById("fs-btn-salvar-compromisso");
+    if (submitBtn) submitBtn.disabled = true;
 
     try {
+      const compId = document.getElementById("fs-compromisso-id").value;
+      const recId = document.getElementById("fs-recorrencia-id").value;
       const kind = document.getElementById("fs-compromisso-tipo").value;
-      const categoryId = document.getElementById("fs-compromisso-categoria").value;
-      const accountId = document.getElementById("fs-compromisso-conta").value;
-      const valor = Number(document.getElementById("fs-compromisso-valor").value || 0);
-      const dueOn = document.getElementById("fs-compromisso-data").value;
-      const descricao = document.getElementById("fs-compromisso-descricao").value.trim();
-      const recorrente = document.getElementById("fs-compromisso-recorrente").checked;
+      const accountId = document.getElementById("fs-compromisso-conta").value || null;
+      const categoryId = document.getElementById("fs-compromisso-categoria").value || null;
+      const amountCents = parseCentavosInput(document.getElementById("fs-compromisso-valor").value);
+      const data = document.getElementById("fs-compromisso-data").value;
+      const description = document.getElementById("fs-compromisso-descricao").value.trim();
+      const isRecorrente = document.getElementById("fs-compromisso-recorrente").checked;
 
-      if (!(valor > 0)) throw new Error("Informe um valor maior que zero.");
-      if (kind === "expense" && !categoryId) throw new Error("Selecione uma categoria para a despesa.");
-      if (!accountId) throw new Error("Selecione a conta que será impactada.");
-      if (!dueOn) throw new Error("Informe a data.");
+      if (!(amountCents > 0)) throw new Error("amount_must_be_positive");
+      if (!data) throw new Error("due_date_required");
+      if (!description) throw new Error("description_required");
+      if (kind === "expense" && !categoryId) throw new Error("category_required_for_expense_commitment");
 
-      const compromissoId = document.getElementById("fs-compromisso-id").value;
-      const recorrenciaId = document.getElementById("fs-recorrencia-id").value;
-
-      if (recorrenciaId) {
-        const fim = document.getElementById("fs-recorrencia-fim").value || null;
-        const quantidade = document.getElementById("fs-recorrencia-quantidade").value || null;
-        const frequencia = document.getElementById("fs-recorrencia-frequencia").value;
-        const intervalo = Number(document.getElementById("fs-recorrencia-intervalo").value || 1);
-        const dia = frequencia === "monthly"
-          ? Number(document.getElementById("fs-recorrencia-dia-valor").value || new Date(dueOn + "T12:00:00").getDate())
-          : null;
-
-        if (!(intervalo > 0)) throw new Error("Informe um intervalo válido.");
-        if (dia !== null && (dia < 1 || dia > 31)) throw new Error("O dia deve estar entre 1 e 31.");
-        if (fim && fim < dueOn) throw new Error("A data final deve ser igual ou posterior ao início.");
-        if (quantidade && Number(quantidade) > 120) throw new Error("A recorrência pode ter no máximo 120 ocorrências.");
-
+      if (recId) {
         await atualizarRecorrencia({
-          id: recorrenciaId,
+          id: recId,
           account_id: accountId,
-          category_id: categoryId || null,
+          category_id: categoryId,
           kind,
-          amount_cents: Math.round(valor * 100),
-          anchor_date: dueOn,
-          description: descricao,
-          frequency: frequencia,
-          interval_count: intervalo,
-          day_of_month: dia,
-          ends_on: fim,
-          max_occurrences: quantidade ? Number(quantidade) : null,
+          amount_cents: amountCents,
+          anchor_date: data,
+          description,
+          frequency: document.getElementById("fs-recorrencia-frequencia").value,
+          interval_count: Number(document.getElementById("fs-recorrencia-intervalo").value || 1),
+          day_of_month: document.getElementById("fs-recorrencia-dia-valor").value || null,
+          ends_on: document.getElementById("fs-recorrencia-fim").value || null,
+          max_occurrences: document.getElementById("fs-recorrencia-quantidade").value || null,
         });
-      } else if (compromissoId) {
+        showToast("Recorrência atualizada!", "success");
+      } else if (compId) {
         await atualizarCompromisso({
-          id: compromissoId,
+          id: compId,
           account_id: accountId,
-          category_id: categoryId || null,
+          category_id: categoryId,
           kind,
-          amount_cents: Math.round(valor * 100),
-          due_on: dueOn,
-          description: descricao,
+          amount_cents: amountCents,
+          due_on: data,
+          description,
         });
+        showToast("Compromisso atualizado!", "success");
+      } else if (isRecorrente) {
+        await criarRecorrencia({
+          account_id: accountId,
+          category_id: categoryId,
+          kind,
+          amount_cents: amountCents,
+          anchor_date: data,
+          description,
+          frequency: document.getElementById("fs-recorrencia-frequencia").value,
+          interval_count: Number(document.getElementById("fs-recorrencia-intervalo").value || 1),
+          day_of_month: document.getElementById("fs-recorrencia-dia-valor").value || null,
+          ends_on: document.getElementById("fs-recorrencia-fim").value || null,
+          max_occurrences: document.getElementById("fs-recorrencia-quantidade").value || null,
+        });
+        showToast("Recorrência criada!", "success");
       } else {
         await criarCompromisso({
           account_id: accountId,
-          category_id: categoryId || null,
+          category_id: categoryId,
           kind,
-          amount_cents: Math.round(valor * 100),
-          due_on: dueOn,
-          description: descricao,
+          amount_cents: amountCents,
+          due_on: data,
+          description,
         });
+        showToast("Compromisso criado!", "success");
       }
 
       fecharModal();
       await carregarDados();
+      window.dispatchEvent(new CustomEvent("finscore:data-changed", { detail: { source: "planning-save" } }));
     } catch (error) {
-      console.error(error);
-      erro.textContent = error?.message || "Não foi possível salvar o compromisso.";
+      erro.textContent = traduzirErroSupabase(error, "Não foi possível salvar o compromisso.");
       erro.hidden = false;
     } finally {
-      if (botao) botao.disabled = false;
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 }

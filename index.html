@@ -4,26 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FinScore — Entrar</title>
-  <meta name="description" content="FinScore: controle financeiro pessoal com Score Financeiro, metas e insights inteligentes." />
-  <!-- Tailwind CSS (CDN, sem build step — compatível com GitHub Pages) -->
+  <meta name="description" content="FinScore: controle financeiro pessoal claro, previsível e inteligente." />
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Ícones Lucide -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Tipografia -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect fill='%236366f1' width='100' height='100' rx='20'/><text x='50' y='60' font-size='60' fill='white' text-anchor='middle' font-weight='bold'>FS</text></svg>" />
+  <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg" />
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#6366f1" />
+  <meta name="theme-color" content="#4F46E5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="FinScore" />
-  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect fill='%236366f1' width='180' height='180' rx='40'/><text x='90' y='110' font-size='90' fill='white' text-anchor='middle' font-weight='bold'>FS</text></svg>" />
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png" />
   <link rel="stylesheet" href="css/variables.css" />
   <link rel="stylesheet" href="css/style.css" />
   <script>
-    // Evita flash de tema errado antes do módulo carregar
     (function () {
       const salvo = localStorage.getItem('fs-theme') || 'system';
       const escuro = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -33,90 +28,123 @@
 </head>
 <body style="min-height:100vh;">
   <div class="grid grid-cols-1 lg:grid-cols-2" style="min-height:100vh;">
-    <!-- Lado esquerdo: narrativa da marca + Score Ring (elemento de assinatura) -->
-    <div style="background:var(--fs-gradient); position:relative; overflow:hidden;" class="hidden lg:flex flex-col justify-between p-12 text-white">
-      <div style="display:flex; align-items:center; gap:10px;">
-        <div style="width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,0.18); display:grid; place-items:center;">
+    <!-- Painel de marca -->
+    <div class="hidden lg:flex flex-col justify-between p-12 text-white" style="background:var(--fs-gradient);position:relative;overflow:hidden;">
+      <div style="display:flex;align-items:center;gap:10px;position:relative;z-index:1;">
+        <div style="width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,0.2);display:grid;place-items:center;">
           <i data-lucide="activity" class="w-5 h-5"></i>
         </div>
-        <span class="fs-display" style="font-weight:700; font-size:1.15rem;">FinScore</span>
+        <span class="fs-display" style="font-weight:700;font-size:1.2rem;">FinScore</span>
       </div>
-      <div class="fs-animate-in" style="max-width:420px;">
-        <div class="fs-score-ring" style="--value:78; --ring-color:#ffffff; width:180px; height:180px; margin-bottom:32px;">
-          <span class="fs-score-ring__value" style="font-size:2.2rem; color:white;">78</span>
-        </div>
-        <h1 class="fs-display" style="font-size:2rem; font-weight:700; line-height:1.15; margin-bottom:14px;">
-          Seu dinheiro, medido e explicado.
-        </h1>
-        <p style="opacity:0.85; font-size:0.95rem; line-height:1.6;">
-          O FinScore transforma cada gasto registrado em um indicador claro:
-          quanto você está no controle da sua vida financeira, mês após mês.
-        </p>
-      </div>
-      <p style="opacity:0.7; font-size:0.8rem;">© 2026 FinScore — controle financeiro pessoal.</p>
-      <!-- Formas decorativas discretas, sem competir com o Score Ring -->
-      <div style="position:absolute; width:340px; height:340px; border-radius:50%; border:1px solid rgba(255,255,255,0.12); top:-120px; right:-120px;"></div>
-      <div style="position:absolute; width:220px; height:220px; border-radius:50%; border:1px solid rgba(255,255,255,0.1); bottom:-90px; right:40px;"></div>
-    </div>
-    <!-- Lado direito: formulário de autenticação -->
-    <div style="display:flex; align-items:center; justify-content:center; padding:24px;">
-      <div class="fs-surface fs-animate-in" style="width:100%; max-width:400px; padding:36px;">
-        <!-- Logo visível apenas no mobile -->
-        <div class="flex lg:hidden" style="align-items:center; gap:10px; margin-bottom:28px;">
-          <div style="width:32px;height:32px;border-radius:10px;background:var(--fs-gradient); display:grid; place-items:center;">
-            <i data-lucide="activity" class="w-[18px] h-[18px]" style="color:white;"></i>
+
+      <div class="fs-animate-in" style="max-width:440px;position:relative;z-index:1;">
+        <div class="fs-score-ring" style="--value:82;--ring-color:#ffffff;--ring-track:rgba(255,255,255,0.22);--ring-inner-bg:transparent;width:148px;height:148px;margin-bottom:28px;">
+          <div style="position:relative;z-index:1;text-align:center;">
+            <span class="fs-score-ring__value" style="font-size:2.1rem;color:#ffffff;display:block;">82</span>
+            <span style="font-size:0.7rem;font-weight:600;opacity:0.85;letter-spacing:0.05em;text-transform:uppercase;">Score</span>
           </div>
-          <span class="fs-display" style="font-weight:700; font-size:1.05rem;">FinScore</span>
         </div>
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:24px;">
+        <h1 class="fs-display" style="font-size:2.2rem;font-weight:700;line-height:1.12;margin-bottom:14px;">
+          Clareza total sobre o seu dinheiro.
+        </h1>
+        <p style="opacity:0.9;font-size:0.95rem;line-height:1.6;">
+          Acompanhe saldo, lançamentos, compromissos e projeções em um único painel com o seu indicador real de saúde financeira.
+        </p>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:28px;">
+          <div style="padding:14px;border-radius:14px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.16);">
+            <i data-lucide="trending-up" class="w-4 h-4" style="margin-bottom:6px;"></i>
+            <p style="font-size:0.8rem;font-weight:600;">Previsão de caixa</p>
+            <p style="font-size:0.72rem;opacity:0.82;">Visão de 30, 60 e 90 dias</p>
+          </div>
+          <div style="padding:14px;border-radius:14px;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.16);">
+            <i data-lucide="shield-check" class="w-4 h-4" style="margin-bottom:6px;"></i>
+            <p style="font-size:0.8rem;font-weight:600;">Saúde em tempo real</p>
+            <p style="font-size:0.72rem;opacity:0.82;">Indicador 0–100 explicado</p>
+          </div>
+        </div>
+      </div>
+
+      <p style="opacity:0.72;font-size:0.78rem;position:relative;z-index:1;">© 2026 FinScore — controle financeiro pessoal.</p>
+
+      <div style="position:absolute;width:360px;height:360px;border-radius:50%;border:1px solid rgba(255,255,255,0.14);top:-120px;right:-110px;"></div>
+      <div style="position:absolute;width:240px;height:240px;border-radius:50%;border:1px solid rgba(255,255,255,0.1);bottom:-80px;right:30px;"></div>
+    </div>
+
+    <!-- Formulário -->
+    <div style="display:flex;align-items:center;justify-content:center;padding:24px;">
+      <div class="fs-surface fs-animate-in" style="width:100%;max-width:420px;padding:34px;">
+        <div class="flex lg:hidden" style="align-items:center;gap:10px;margin-bottom:24px;">
+          <div style="width:34px;height:34px;border-radius:10px;background:var(--fs-gradient);display:grid;place-items:center;">
+            <i data-lucide="activity" class="w-[18px] h-[18px]" style="color:#fff;"></i>
+          </div>
+          <span class="fs-display" style="font-weight:700;font-size:1.1rem;">FinScore</span>
+        </div>
+
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:22px;">
           <div>
-            <h2 id="fs-auth-titulo" class="fs-display" style="font-size:1.35rem; font-weight:700;">Bem-vindo de volta</h2>
-            <p id="fs-auth-subtitulo" style="font-size:0.85rem; color:var(--fs-text-muted); margin-top:2px;">
+            <h2 id="fs-auth-titulo" class="fs-display" style="font-size:1.4rem;font-weight:700;">Bem-vindo de volta</h2>
+            <p id="fs-auth-subtitulo" style="font-size:0.84rem;color:var(--fs-text-muted);margin-top:4px;">
               Acesse seu painel de controle financeiro.
             </p>
           </div>
-          <button id="fs-theme-toggle-login" class="fs-btn fs-btn-ghost" style="padding:8px;" aria-label="Alternar tema">
+          <button id="fs-theme-toggle-login" type="button" class="fs-btn fs-btn-ghost fs-btn-icon" aria-label="Alternar tema" title="Alternar tema">
             <i data-lucide="sun-moon" class="w-[18px] h-[18px]"></i>
           </button>
         </div>
-        <div style="display:flex; align-items:center; gap:12px; margin-bottom:18px;">
-          <div style="flex:1; height:1px; background:var(--fs-border);"></div>
-          <span style="font-size:0.75rem; color:var(--fs-text-muted);">ou com e-mail</span>
-          <div style="flex:1; height:1px; background:var(--fs-border);"></div>
-        </div>
-        <form id="fs-auth-form">
-          <div id="fs-campo-nome" style="display:none; margin-bottom:14px;">
-            <label for="fs-input-nome" style="font-size:0.8rem; font-weight:500; margin-bottom:6px; display:block;">Nome</label>
-            <input id="fs-input-nome" class="fs-input" type="text" placeholder="Seu nome" autocomplete="name" />
+
+        <div id="fs-auth-erro" class="fs-alert-error" hidden style="margin-bottom:16px;" role="alert"></div>
+        <div id="fs-auth-sucesso" class="fs-alert-success" hidden style="margin-bottom:16px;" role="status"></div>
+
+        <form id="fs-auth-form" style="display:flex;flex-direction:column;gap:14px;">
+          <div id="fs-campo-nome" style="display:none;">
+            <label for="fs-input-nome" class="fs-label">Nome</label>
+            <input id="fs-input-nome" class="fs-input" type="text" placeholder="Como quer ser chamado?" autocomplete="name" />
           </div>
-          <div style="margin-bottom:14px;">
-            <label for="fs-input-email" style="font-size:0.8rem; font-weight:500; margin-bottom:6px; display:block;">E-mail</label>
+
+          <div>
+            <label for="fs-input-email" class="fs-label">E-mail</label>
             <input id="fs-input-email" class="fs-input" type="email" placeholder="voce@email.com" autocomplete="email" required />
           </div>
-          <div style="margin-bottom:8px;">
-            <label for="fs-input-senha" style="font-size:0.8rem; font-weight:500; margin-bottom:6px; display:block;">Senha</label>
+
+          <div>
+            <label for="fs-input-senha" class="fs-label">Senha</label>
             <input id="fs-input-senha" class="fs-input" type="password" placeholder="••••••••" autocomplete="current-password" minlength="6" required />
           </div>
-          <div style="text-align:right; margin-bottom:18px;">
-            <a href="#" id="fs-esqueci-senha" style="font-size:0.78rem; color:var(--fs-indigo); font-weight:500;">Esqueci minha senha</a>
+
+          <div style="text-align:right;margin-top:-4px;">
+            <a href="#" id="fs-esqueci-senha" style="font-size:0.78rem;color:var(--fs-indigo);font-weight:600;text-decoration:none;">
+              Esqueci minha senha
+            </a>
           </div>
-          <button id="fs-auth-submit" type="submit" class="fs-btn fs-btn-primary" style="width:100%;">Entrar</button>
+
+          <button id="fs-auth-submit" type="submit" class="fs-btn fs-btn-primary" style="width:100%;padding:12px;">
+            Entrar
+          </button>
         </form>
-        <p style="text-align:center; margin-top:20px; font-size:0.85rem;">
-          <a href="#" id="fs-auth-alternar" style="color:var(--fs-indigo); font-weight:500;">Ainda não tem conta? Cadastre-se</a>
+
+        <p style="text-align:center;margin-top:20px;font-size:0.84rem;">
+          <a href="#" id="fs-auth-alternar" style="color:var(--fs-indigo);font-weight:600;text-decoration:none;">
+            Ainda não tem conta? Cadastre-se
+          </a>
         </p>
       </div>
     </div>
   </div>
+
   <script type="module">
     import { inicializarPaginaDeLogin } from './js/modules/auth.js';
-    import { aplicarTema, obterTemaSalvo } from './js/modules/utils.js';
+    import { aplicarTema, obterTemaSalvo, iniciarListenerTemaSistema } from './js/modules/utils.js';
+
+    iniciarListenerTemaSistema();
     inicializarPaginaDeLogin();
-    document.getElementById('fs-theme-toggle-login').addEventListener('click', () => {
+
+    document.getElementById('fs-theme-toggle-login')?.addEventListener('click', () => {
       const atual = obterTemaSalvo();
       const proximo = atual === 'light' ? 'dark' : atual === 'dark' ? 'system' : 'light';
       aplicarTema(proximo);
     });
+
     if (window.lucide) window.lucide.createIcons();
   </script>
 </body>

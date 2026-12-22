@@ -1,9 +1,10 @@
 import { exigirSupabase } from "../src/core/supabase/client.js";
+import { formatarCentavos } from "../js/modules/utils.js";
 
 let contasCache = null;
 let contasCacheAt = 0;
 let contasPromise = null;
-const CONTAS_CACHE_TTL = 5000;
+const CONTAS_CACHE_TTL = 10000;
 
 export function limparCacheContas() {
   contasCache = null;
@@ -49,20 +50,27 @@ export async function criarConta({
   account_type,
   opening_balance_cents = 0,
   opening_balance_on,
+  include_in_cash = true,
+  include_in_net_worth = true,
+  color = null,
 }) {
   const client = exigirSupabase();
 
   const { data: sessionData } = await client.auth.getSession();
-  if (!sessionData.session?.user) {
-    throw new Error("Sessão Supabase não encontrada.");
+  if (!sessionData?.session?.user) {
+    throw new Error("not_authenticated");
   }
+
+  const efetivoIncludeCash = account_type === "credit_card" ? false : include_in_cash !== false;
 
   const { data, error } = await client.rpc("create_account", {
     p_name: name,
     p_type: account_type,
-    p_opening_cents: opening_balance_cents,
+    p_opening_cents: Math.round(Number(opening_balance_cents) || 0),
     p_opening_on: opening_balance_on,
-    p_include_in_net_worth: true,
+    p_include_in_cash: efetivoIncludeCash,
+    p_include_in_net_worth: include_in_net_worth !== false,
+    p_color: color || null,
   });
 
   if (error) throw error;
@@ -79,14 +87,15 @@ export async function atualizarConta({
   color = null,
 }) {
   const client = exigirSupabase();
+  const efetivoIncludeCash = account_type === "credit_card" ? false : include_in_cash !== false;
 
   const { data, error } = await client.rpc("update_account", {
     p_id: id,
     p_name: name,
     p_type: account_type,
-    p_include_in_cash: include_in_cash,
-    p_include_in_net_worth: include_in_net_worth,
-    p_color: color,
+    p_include_in_cash: efetivoIncludeCash,
+    p_include_in_net_worth: include_in_net_worth !== false,
+    p_color: color || null,
   });
 
   if (error) throw error;
@@ -106,19 +115,30 @@ export async function excluirConta(id) {
   return data;
 }
 
-export function formatarSaldo(cents = 0) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(Number(cents) / 100);
+export function formatarSaldo(cents = 0, currency = "BRL") {
+  return formatarCentavos(cents, currency);
 }
 
 export function rotuloTipoConta(type) {
-  return {
-    checking: "Conta corrente",
-    cash: "Dinheiro",
-    savings: "Poupança",
-    investment: "Investimentos",
-    credit_card: "Cartão de crédito",
-  }[type] || type;
+  return (
+    {
+      checking: "Conta corrente",
+      cash: "Dinheiro",
+      savings: "Poupança",
+      investment: "Investimentos",
+      credit_card: "Cartão de crédito",
+    }[type] || type || "Conta"
+  );
+}
+
+export function iconeTipoConta(type) {
+  return (
+    {
+      checking: "landmark",
+      cash: "banknote",
+      savings: "piggy-bank",
+      investment: "trending-up",
+      credit_card: "credit-card",
+    }[type] || "wallet"
+  );
 }

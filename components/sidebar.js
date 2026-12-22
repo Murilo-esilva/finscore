@@ -1,120 +1,134 @@
 /**
  * components/sidebar.js
  * ---------------------------------------------------------
- * Renderiza a navegação lateral. Recolhe para ícones em telas
- * menores/estado colapsado, e vira uma gaveta (drawer) no mobile.
+ * Navegação lateral fixa no desktop e drawer no mobile.
  * ---------------------------------------------------------
  */
+import { esc } from "../js/modules/utils.js";
 
-const ITENS_NAV = [
+const ITENS_PRINCIPAIS = [
   { pagina: "dashboard", rotulo: "Dashboard", icone: "layout-dashboard", href: "dashboard.html" },
   { pagina: "accounts", rotulo: "Contas", icone: "landmark", href: "accounts.html" },
   { pagina: "expenses", rotulo: "Lançamentos", icone: "arrow-left-right", href: "expenses.html" },
   { pagina: "planning", rotulo: "Planejamento", icone: "calendar-range", href: "planning.html" },
   { pagina: "reports", rotulo: "Relatórios", icone: "bar-chart-3", href: "reports.html" },
+];
+
+const ITENS_SISTEMA = [
+  { pagina: "categories", rotulo: "Categorias", icone: "tags", href: "categories.html" },
   { pagina: "profile", rotulo: "Perfil", icone: "user-circle", href: "profile.html" },
   { pagina: "settings", rotulo: "Configurações", icone: "settings", href: "settings.html" },
 ];
 
-/**
- * @param {string} paginaAtiva - id da página atual (ex: 'dashboard')
- */
+let resizeRegistrado = false;
+
+function renderItens(itens, paginaAtiva) {
+  return itens
+    .map((item) => {
+      const ativo = item.pagina === paginaAtiva;
+      return `
+        <a href="${esc(item.href)}" class="fs-nav-item" data-ativo="${ativo}">
+          <i data-lucide="${esc(item.icone)}" class="w-[18px] h-[18px] shrink-0"></i>
+          <span>${esc(item.rotulo)}</span>
+        </a>`;
+    })
+    .join("");
+}
+
+function aplicarEstadoMobile() {
+  const sidebar = document.getElementById("fs-sidebar");
+  const overlay = document.getElementById("fs-sidebar-overlay");
+  if (!sidebar || !overlay) return;
+
+  const isMobile = window.innerWidth < 1024;
+  const aberto = document.body.classList.contains("fs-sidebar-open");
+
+  if (isMobile) {
+    sidebar.style.transform = aberto ? "translateX(0)" : "translateX(-100%)";
+    overlay.style.display = aberto ? "block" : "none";
+    overlay.style.opacity = aberto ? "1" : "0";
+  } else {
+    document.body.classList.remove("fs-sidebar-open");
+    sidebar.style.transform = "translateX(0)";
+    overlay.style.display = "none";
+    overlay.style.opacity = "0";
+  }
+}
+
 export function renderSidebar(paginaAtiva) {
   const raiz = document.getElementById("sidebar-root");
   if (!raiz) return;
 
-  const itensHTML = ITENS_NAV.map((item) => {
-    const ativo = item.pagina === paginaAtiva;
-    return `
-      <a href="${item.href}"
-        class="fs-nav-item"
-        data-ativo="${ativo}"
-        style="
-          display:flex; align-items:center; gap:12px; padding:10px 14px;
-          border-radius:var(--fs-radius-sm); font-size:0.9rem; font-weight:500;
-          color:${ativo ? "#fff" : "var(--fs-text-muted)"};
-          background:${ativo ? "var(--fs-gradient)" : "transparent"};
-          transition: background var(--fs-transition-fast), color var(--fs-transition-fast);
-        ">
-        <i data-lucide="${item.icone}" class="w-[18px] h-[18px] shrink-0"></i>
-        <span class="fs-nav-label">${item.rotulo}</span>
-      </a>
-    `;
-  }).join("");
-
   raiz.innerHTML = `
-    <aside id="fs-sidebar" class="fs-surface"
+    <aside id="fs-sidebar"
       style="
-        position:fixed; top:0; left:0; bottom:0; width:var(--fs-sidebar-w); z-index:40;
-        display:flex; flex-direction:column; padding:20px 14px; border-radius:0;
-        border-right:1px solid var(--fs-border); border-top:none; border-bottom:none; border-left:none;
-        transition: transform var(--fs-transition-base), width var(--fs-transition-base);
+        position:fixed; top:0; left:0; bottom:0; width:var(--fs-sidebar-w); z-index:50;
+        display:flex; flex-direction:column; padding:20px 14px;
+        background:var(--fs-surface); border-right:1px solid var(--fs-border);
+        transition: transform var(--fs-transition-base);
       ">
-      <div style="display:flex; align-items:center; gap:10px; padding:8px 10px 24px;">
-        <div style="width:32px;height:32px;border-radius:10px;background:var(--fs-gradient);
-          display:grid; place-items:center; flex-shrink:0;">
-          <i data-lucide="activity" class="w-[18px] h-[18px]" style="color:white;"></i>
-        </div>
-        <span class="fs-display fs-nav-label" style="font-weight:700; font-size:1.05rem;">FinScore</span>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:4px 10px 22px;">
+        <a href="dashboard.html" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--fs-text);">
+          <div style="width:34px;height:34px;border-radius:10px;background:var(--fs-gradient);display:grid;place-items:center;flex-shrink:0;">
+            <i data-lucide="activity" class="w-[18px] h-[18px]" style="color:#fff;"></i>
+          </div>
+          <span class="fs-display" style="font-weight:700;font-size:1.12rem;">FinScore</span>
+        </a>
+        <button id="fs-sidebar-close-mobile" type="button" class="fs-btn fs-btn-ghost fs-btn-icon lg:hidden" aria-label="Fechar menu">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
       </div>
 
-      <nav style="display:flex; flex-direction:column; gap:4px; flex:1;">
-        ${itensHTML}
+      <p style="font-size:0.66rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--fs-text-muted);padding:0 12px 8px;">
+        Financeiro
+      </p>
+      <nav style="display:flex;flex-direction:column;gap:3px;" aria-label="Navegação principal">
+        ${renderItens(ITENS_PRINCIPAIS, paginaAtiva)}
       </nav>
 
-      <button id="fs-sidebar-toggle" class="fs-btn fs-btn-ghost" style="align-self:flex-start; display:none;">
-        <i data-lucide="panel-left" class="w-4 h-4"></i>
-      </button>
+      <div style="height:1px;background:var(--fs-border);margin:18px 8px;"></div>
+
+      <p style="font-size:0.66rem;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:var(--fs-text-muted);padding:0 12px 8px;">
+        Configurar
+      </p>
+      <nav style="display:flex;flex-direction:column;gap:3px;" aria-label="Configurações">
+        ${renderItens(ITENS_SISTEMA, paginaAtiva)}
+      </nav>
+
+      <div style="margin-top:auto;padding-top:16px;">
+        <div style="padding:12px;border-radius:var(--fs-radius-md);background:var(--fs-surface-2);border:1px solid var(--fs-border);">
+          <p style="font-size:0.74rem;font-weight:600;color:var(--fs-text);">Busca rápida</p>
+          <p style="font-size:0.7rem;color:var(--fs-text-muted);margin-top:3px;">
+            Pressione <span class="fs-kbd">Ctrl+K</span> para buscar ou criar lançamentos.
+          </p>
+        </div>
+      </div>
     </aside>
 
-    <!-- Overlay para fechar a sidebar no mobile -->
-    <div id="fs-sidebar-overlay" style="
-      position:fixed; inset:0; background:rgba(11,15,29,0.4); z-index:39;
-      display:none; opacity:0; transition:opacity var(--fs-transition-base);
-    "></div>
+    <div id="fs-sidebar-overlay"
+      style="position:fixed;inset:0;background:rgba(10,14,23,0.48);z-index:49;display:none;opacity:0;transition:opacity var(--fs-transition-base);"></div>
   `;
 
   if (window.lucide) window.lucide.createIcons();
 
-  const sidebar = document.getElementById("fs-sidebar");
-  const overlay = document.getElementById("fs-sidebar-overlay");
-
-  // No mobile, a sidebar inicia fora da tela; o navbar tem o botão de menu
-  // que adiciona/remove a classe 'fs-sidebar-open'.
-  function aplicarEstadoMobile() {
-    const isMobile = window.innerWidth < 1024;
-    if (isMobile) {
-      sidebar.style.transform = document.body.classList.contains("fs-sidebar-open")
-        ? "translateX(0)"
-        : "translateX(-100%)";
-      overlay.style.display = document.body.classList.contains("fs-sidebar-open") ? "block" : "none";
-      overlay.style.opacity = document.body.classList.contains("fs-sidebar-open") ? "1" : "0";
-    } else {
-      sidebar.style.transform = "translateX(0)";
-      overlay.style.display = "none";
-    }
-  }
-
-  overlay.addEventListener("click", () => {
+  document.getElementById("fs-sidebar-overlay")?.addEventListener("click", () => {
     document.body.classList.remove("fs-sidebar-open");
     aplicarEstadoMobile();
   });
 
-  window.addEventListener("resize", aplicarEstadoMobile);
-  aplicarEstadoMobile();
+  document.getElementById("fs-sidebar-close-mobile")?.addEventListener("click", () => {
+    document.body.classList.remove("fs-sidebar-open");
+    aplicarEstadoMobile();
+  });
 
-  return { aplicarEstadoMobile };
+  if (!resizeRegistrado) {
+    resizeRegistrado = true;
+    window.addEventListener("resize", aplicarEstadoMobile);
+  }
+  aplicarEstadoMobile();
 }
 
-/** Alterna a sidebar aberta/fechada (usado pelo botão hambúrguer da navbar). */
 export function alternarSidebarMobile() {
   document.body.classList.toggle("fs-sidebar-open");
-  const sidebar = document.getElementById("fs-sidebar");
-  const overlay = document.getElementById("fs-sidebar-overlay");
-  const aberto = document.body.classList.contains("fs-sidebar-open");
-  if (sidebar) sidebar.style.transform = aberto ? "translateX(0)" : "translateX(-100%)";
-  if (overlay) {
-    overlay.style.display = aberto ? "block" : "none";
-    overlay.style.opacity = aberto ? "1" : "0";
-  }
+  aplicarEstadoMobile();
 }

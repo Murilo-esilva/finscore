@@ -1,82 +1,104 @@
 /* =========================================================
-   FinScore — Design Tokens
-   Direção: "Painel de pulso financeiro" — um ledger digital
-   com um elemento de assinatura (o Score Ring) que aparece
-   no login e no dashboard. Paleta afastada do "cream + terracota"
-   e do "preto + verde ácido" padrão de IA: usamos tinta/papel
-   com um gradiente índigo → teal como identidade.
+   FinScore — Design Tokens (Fintech Premium Clean)
+   Superfícies limpas de alto contraste, tipografia precisa
+   e acentos índigo / esmeralda calibrados para Light & Dark.
    ========================================================= */
 
 :root {
-  /* --- Cor: modo claro ("papel") --- */
-  --fs-bg: #F7F8FB;
+  /* --- Superfícies & texto: Modo claro --- */
+  --fs-bg: #F4F6FA;
   --fs-surface: #FFFFFF;
-  --fs-surface-2: #EEF1F7;
-  --fs-border: #E2E6F0;
-  --fs-text: #101425;
-  --fs-text-muted: #5B6478;
+  --fs-surface-2: #EEF1F6;
+  --fs-surface-3: #E6EBF3;
+  --fs-border: #E2E7F0;
+  --fs-border-strong: #CBD3E1;
+  --fs-text: #0F172A;
+  --fs-text-secondary: #334155;
+  --fs-text-muted: #64748B;
 
-  /* --- Cor: acentos (fixos entre temas) --- */
-  --fs-indigo: #4F5FFF;
-  --fs-indigo-600: #3F4EDB;
-  --fs-teal: #22D3B9;
-  --fs-amber: #F5A623;
-  --fs-rose: #EF4565;
+  /* --- Acentos semânticos --- */
+  --fs-indigo: #4F46E5;
+  --fs-indigo-600: #4338CA;
+  --fs-indigo-soft: rgba(79, 70, 229, 0.1);
+  --fs-teal: #059669;
+  --fs-teal-bright: #10B981;
+  --fs-teal-soft: rgba(16, 185, 129, 0.12);
+  --fs-amber: #D97706;
+  --fs-amber-soft: rgba(217, 119, 6, 0.12);
+  --fs-rose: #E11D48;
+  --fs-rose-soft: rgba(225, 29, 72, 0.1);
 
-  /* Gradiente de assinatura (Score Ring / hero) */
-  --fs-gradient: linear-gradient(135deg, var(--fs-indigo) 0%, var(--fs-teal) 100%);
+  /* Gradiente de marca (discreto e refinado) */
+  --fs-gradient: linear-gradient(135deg, #4F46E5 0%, #0EA5A4 100%);
+  --fs-ring-inner-bg: #FFFFFF;
 
-  /* Score bands */
-  --fs-score-excelente: #22D3B9;
-  --fs-score-bom: #4F5FFF;
-  --fs-score-regular: #F5A623;
-  --fs-score-ruim: #F2734B;
-  --fs-score-critico: #EF4565;
+  /* Faixas do FinScore */
+  --fs-score-excelente: #059669;
+  --fs-score-bom: #4F46E5;
+  --fs-score-regular: #D97706;
+  --fs-score-ruim: #EA580C;
+  --fs-score-critico: #E11D48;
 
   /* --- Tipografia --- */
-  --fs-font-display: 'Space Grotesk', 'Inter', sans-serif;
-  --fs-font-body: 'Inter', system-ui, sans-serif;
-  --fs-font-mono: 'JetBrains Mono', 'SFMono-Regular', monospace;
+  --fs-font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --fs-font-body: 'Inter', system-ui, -apple-system, sans-serif;
+  --fs-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* --- Elevação / vidro --- */
-  --fs-shadow-sm: 0 1px 2px rgba(16, 20, 37, 0.06);
-  --fs-shadow-md: 0 8px 24px -8px rgba(16, 20, 37, 0.12);
-  --fs-shadow-lg: 0 24px 48px -12px rgba(16, 20, 37, 0.18);
-  --fs-glass-bg: rgba(255, 255, 255, 0.72);
-  --fs-glass-border: rgba(255, 255, 255, 0.5);
-  --fs-glass-blur: blur(20px);
+  --fs-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --fs-shadow-md: 0 10px 26px -10px rgba(15, 23, 42, 0.12);
+  --fs-shadow-lg: 0 24px 56px -16px rgba(15, 23, 42, 0.22);
+  --fs-glass-bg: rgba(255, 255, 255, 0.86);
+  --fs-glass-border: rgba(226, 231, 240, 0.9);
+  --fs-glass-blur: blur(18px);
 
-  /* --- Raio / espaçamento --- */
+  /* --- Raios --- */
+  --fs-radius-xs: 8px;
   --fs-radius-sm: 10px;
-  --fs-radius-md: 16px;
-  --fs-radius-lg: 24px;
+  --fs-radius-md: 14px;
+  --fs-radius-lg: 20px;
   --fs-radius-full: 999px;
 
   /* --- Transições --- */
   --fs-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --fs-transition-fast: 150ms var(--fs-ease);
-  --fs-transition-base: 250ms var(--fs-ease);
-  --fs-transition-slow: 450ms var(--fs-ease);
+  --fs-transition-base: 240ms var(--fs-ease);
+  --fs-transition-slow: 420ms var(--fs-ease);
 
   /* --- Layout --- */
-  --fs-sidebar-w: 264px;
-  --fs-sidebar-w-collapsed: 84px;
-  --fs-topbar-h: 72px;
+  --fs-sidebar-w: 256px;
+  --fs-topbar-h: 68px;
+  --fs-mobile-nav-h: 68px;
 }
 
-/* --- Modo escuro ("tinta") --- */
+/* --- Modo escuro ("Obsidian Fintech") --- */
 :root[data-theme='dark'] {
-  --fs-bg: #0B0F1D;
-  --fs-surface: #121729;
-  --fs-surface-2: #182036;
-  --fs-border: #232C48;
-  --fs-text: #EDEFF7;
-  --fs-text-muted: #8991AC;
+  --fs-bg: #0A0E17;
+  --fs-surface: #111827;
+  --fs-surface-2: #172033;
+  --fs-surface-3: #1E293B;
+  --fs-border: #222F47;
+  --fs-border-strong: #324362;
+  --fs-text: #F1F5F9;
+  --fs-text-secondary: #CBD5E1;
+  --fs-text-muted: #8B9BB4;
 
-  --fs-glass-bg: rgba(18, 23, 41, 0.6);
+  --fs-indigo: #6366F1;
+  --fs-indigo-600: #4F46E5;
+  --fs-indigo-soft: rgba(99, 102, 241, 0.16);
+  --fs-teal: #34D399;
+  --fs-teal-bright: #10B981;
+  --fs-teal-soft: rgba(52, 211, 153, 0.14);
+  --fs-amber: #FBBF24;
+  --fs-amber-soft: rgba(251, 191, 36, 0.14);
+  --fs-rose: #FB7185;
+  --fs-rose-soft: rgba(251, 113, 133, 0.14);
+
+  --fs-ring-inner-bg: #111827;
+  --fs-glass-bg: rgba(17, 24, 39, 0.82);
   --fs-glass-border: rgba(255, 255, 255, 0.08);
 
-  --fs-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --fs-shadow-md: 0 8px 24px -8px rgba(0, 0, 0, 0.5);
-  --fs-shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.6);
+  --fs-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --fs-shadow-md: 0 12px 30px -10px rgba(0, 0, 0, 0.55);
+  --fs-shadow-lg: 0 28px 64px -16px rgba(0, 0, 0, 0.72);
 }

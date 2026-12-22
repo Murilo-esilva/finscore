@@ -1,98 +1,204 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FinScore — Dashboard</title>
-<script src="https://cdn.tailwindcss.com"></script><script src="https://unpkg.com/lucide@latest"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../css/variables.css"><link rel="stylesheet" href="../css/style.css">
-<script>(function(){const s=localStorage.getItem('fs-theme')||'system';const d=window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.setAttribute('data-theme',s==='system'?(d?'dark':'light'):s)})();</script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinScore — Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/icon.svg" />
+  <link rel="manifest" href="../manifest.json" />
+  <meta name="theme-color" content="#4F46E5" />
+  <link rel="stylesheet" href="../css/variables.css" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <script>
+    (function(){
+      const s=localStorage.getItem('fs-theme')||'system';
+      const d=window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme',s==='system'?(d?'dark':'light'):s);
+    })();
+  </script>
 </head>
-<body><div id="sidebar-root"></div><div id="navbar-root" class="lg:pl-[var(--fs-sidebar-w)]"></div>
-<main class="lg:pl-[var(--fs-sidebar-w)] p-5 lg:p-8" style="max-width:1400px;margin:0 auto;">
-<section class="fs-animate-in" style="margin-bottom:24px">
-  <p style="font-size:.78rem;color:var(--fs-text-muted);margin-bottom:5px">VISÃO FINANCEIRA</p>
-  <h1 class="fs-display" style="font-size:1.75rem;font-weight:700">Olá, <span id="fs-nome-usuario">—</span></h1>
-  <p style="color:var(--fs-text-muted);font-size:.9rem;margin-top:5px">Uma visão simples do que você tem, do que já comprometeu e do que vem pela frente.</p>
-</section>
+<body>
+  <div id="sidebar-root"></div>
+  <div id="navbar-root" class="lg:pl-[var(--fs-sidebar-w)]"></div>
 
-<div id="fs-dashboard-erro" hidden style="margin-bottom:20px;padding:12px 14px;border:1px solid var(--fs-border);border-radius:12px;background:var(--fs-surface-2);color:var(--fs-text-muted);font-size:.78rem;"></div>
-
-<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" style="margin-bottom:20px">
-  <article class="fs-surface fs-animate-in" style="padding:20px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><span style="font-size:.78rem;color:var(--fs-text-muted)">Saldo disponível</span><i data-lucide="wallet" class="w-4 h-4" style="color:var(--fs-indigo)"></i></div>
-    <strong id="kpi-saldo" class="fs-mono" style="font-size:1.45rem">—</strong>
-    <p style="font-size:.72rem;color:var(--fs-text-muted);margin-top:7px">Contas incluídas no caixa</p>
-  </article>
-  <article class="fs-surface fs-animate-in" style="padding:20px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><span style="font-size:.78rem;color:var(--fs-text-muted)">Receitas do mês</span><i data-lucide="trending-up" class="w-4 h-4" style="color:var(--fs-teal)"></i></div>
-    <strong id="kpi-receitas" class="fs-mono" style="font-size:1.45rem">—</strong>
-    <p style="font-size:.72rem;color:var(--fs-text-muted);margin-top:7px">Entradas realizadas</p>
-  </article>
-  <article class="fs-surface fs-animate-in" style="padding:20px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><span style="font-size:.78rem;color:var(--fs-text-muted)">Despesas do mês</span><i data-lucide="trending-down" class="w-4 h-4" style="color:var(--fs-rose)"></i></div>
-    <strong id="kpi-despesas" class="fs-mono" style="font-size:1.45rem">—</strong>
-    <p style="font-size:.72rem;color:var(--fs-text-muted);margin-top:7px">Saídas realizadas</p>
-  </article>
-  <article class="fs-surface fs-animate-in" style="padding:20px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px"><span style="font-size:.78rem;color:var(--fs-text-muted)">Comprometido</span><i data-lucide="calendar-clock" class="w-4 h-4" style="color:var(--fs-amber)"></i></div>
-    <strong id="kpi-comprometido" class="fs-mono" style="font-size:1.45rem">—</strong>
-    <p style="font-size:.72rem;color:var(--fs-text-muted);margin-top:7px">Próximos compromissos</p>
-  </article>
-</section>
-
-<section class="grid grid-cols-1 xl:grid-cols-3 gap-5">
-  <article class="fs-surface fs-animate-in xl:col-span-2" style="padding:24px">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px">
-      <div><h2 style="font-size:1rem;font-weight:700">Fluxo do mês</h2><p id="fs-fluxo-legenda" style="font-size:.78rem;color:var(--fs-text-muted);margin-top:3px">Carregando movimentos...</p></div>
-      <span class="fs-btn fs-btn-secondary" style="padding:7px 10px;font-size:.75rem">Este mês</span>
-    </div>
-    <div id="fs-fluxo-chart" style="height:230px;display:flex;align-items:flex-end;gap:3px;border-bottom:1px solid var(--fs-border);padding:0 8px"></div>
-    <div id="fs-fluxo-labels" style="display:flex;justify-content:space-between;padding-top:10px;font-size:.68rem;color:var(--fs-text-muted)"></div>
-  </article>
-
-  <article class="fs-surface fs-animate-in" style="padding:24px">
-    <h2 style="font-size:1rem;font-weight:700">Próximos compromissos</h2>
-    <p style="font-size:.78rem;color:var(--fs-text-muted);margin-top:3px;margin-bottom:18px">O que já está previsto</p>
-    <div id="fs-dashboard-compromissos"></div>
-  </article>
-</section>
-
-<section class="grid grid-cols-1 lg:grid-cols-2 gap-5" style="margin-top:20px">
-  <article class="fs-surface fs-animate-in" style="padding:24px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
-      <div><h2 style="font-size:1rem;font-weight:700">Contas</h2><p style="font-size:.78rem;color:var(--fs-text-muted);margin-top:3px">Onde seu dinheiro está</p></div>
-      <a href="accounts.html" style="font-size:.78rem;color:var(--fs-indigo);font-weight:600">Gerenciar</a>
-    </div>
-    <div id="fs-dashboard-contas"></div>
-  </article>
-
-  <article class="fs-surface fs-animate-in" style="padding:24px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px">
-      <div><h2 style="font-size:1rem;font-weight:700">Previsão</h2><p style="font-size:.78rem;color:var(--fs-text-muted);margin-top:3px">Onde você pode chegar</p></div>
-      <i data-lucide="line-chart" class="w-5 h-5" style="color:var(--fs-indigo)"></i>
-    </div>
-    <div style="min-height:125px;display:flex;align-items:center">
+  <main class="lg:pl-[var(--fs-sidebar-w)] p-4 sm:p-6 lg:p-8" style="max-width:1400px;margin:0 auto;">
+    <section class="fs-animate-in" style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap;">
       <div>
-        <strong id="kpi-previsao" class="fs-mono" style="font-size:1.35rem">—</strong>
-        <p id="fs-previsao-texto" style="font-size:.78rem;color:var(--fs-text-muted);margin-top:5px">Calculando com os lançamentos futuros cadastrados.</p>
+        <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;color:var(--fs-text-muted);text-transform:uppercase;margin-bottom:4px;">Visão financeira</p>
+        <h1 class="fs-display" style="font-size:1.75rem;font-weight:700;">Olá, <span id="fs-nome-usuario">—</span></h1>
+        <p style="color:var(--fs-text-muted);font-size:0.88rem;margin-top:4px;">Seu caixa, compromissos e saúde financeira em um só lugar.</p>
       </div>
-    </div>
-  </article>
-</section>
-</main>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="fs-dash-btn-transfer" type="button" class="fs-btn fs-btn-secondary fs-btn-sm">
+          <i data-lucide="arrow-left-right" class="w-4 h-4"></i> Transferir
+        </button>
+        <a href="reports.html" class="fs-btn fs-btn-secondary fs-btn-sm">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i> Relatórios
+        </a>
+      </div>
+    </section>
 
-<script type="module">
-import{iniciarPagina}from'../js/app.js?v=20261007-dashboard1';
-import{inicializarDashboard}from'../js/modules/dashboard.js?v=20261007-dashboard1';
+    <div id="fs-dashboard-erro" class="fs-alert-error" hidden style="margin-bottom:18px;" role="alert"></div>
 
-iniciarPagina('dashboard', user => {
-  document.getElementById('fs-nome-usuario').textContent =
-    (user.user_metadata?.display_name || user.email || '').split(' ')[0] || 'usuário';
+    <!-- Checklist de primeiros passos -->
+    <section id="fs-onboarding-card" class="fs-surface fs-animate-in" hidden style="padding:20px;margin-bottom:20px;"></section>
 
-  if (window.lucide) window.lucide.createIcons();
-  inicializarDashboard();
-});
-</script>
-</body></html>
+    <!-- Compromissos em atraso -->
+    <section id="fs-dashboard-atrasados-section" class="fs-card-alert fs-animate-in" hidden style="padding:20px;margin-bottom:20px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <i data-lucide="alert-triangle" class="w-5 h-5" style="color:var(--fs-rose);"></i>
+          <h2 class="fs-display" style="font-size:1rem;font-weight:700;">Em atraso</h2>
+          <span id="fs-dashboard-atrasados-count" class="fs-badge fs-badge-rose">0</span>
+        </div>
+        <a href="planning.html" style="font-size:0.78rem;color:var(--fs-indigo);font-weight:600;text-decoration:none;">Ver todos</a>
+      </div>
+      <div id="fs-dashboard-atrasados-lista"></div>
+    </section>
+
+    <!-- KPIs principais -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" style="margin-bottom:20px;">
+      <article class="fs-surface fs-animate-in" style="padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <span style="font-size:0.78rem;font-weight:600;color:var(--fs-text-muted);">Saldo disponível</span>
+          <span style="width:32px;height:32px;border-radius:9px;background:var(--fs-indigo-soft);color:var(--fs-indigo);display:grid;place-items:center;">
+            <i data-lucide="wallet" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <strong id="kpi-saldo" class="fs-mono" style="font-size:1.45rem;display:block;">—</strong>
+        <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-top:6px;">Contas incluídas no caixa</p>
+      </article>
+
+      <article class="fs-surface fs-animate-in" style="padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <span style="font-size:0.78rem;font-weight:600;color:var(--fs-text-muted);">Receitas do mês</span>
+          <span style="width:32px;height:32px;border-radius:9px;background:var(--fs-teal-soft);color:var(--fs-teal);display:grid;place-items:center;">
+            <i data-lucide="trending-up" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <strong id="kpi-receitas" class="fs-mono" style="font-size:1.45rem;display:block;color:var(--fs-teal);">—</strong>
+        <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-top:6px;">Entradas líquidas realizadas</p>
+      </article>
+
+      <article class="fs-surface fs-animate-in" style="padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <span style="font-size:0.78rem;font-weight:600;color:var(--fs-text-muted);">Despesas do mês</span>
+          <span style="width:32px;height:32px;border-radius:9px;background:var(--fs-rose-soft);color:var(--fs-rose);display:grid;place-items:center;">
+            <i data-lucide="trending-down" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <strong id="kpi-despesas" class="fs-mono" style="font-size:1.45rem;display:block;color:var(--fs-rose);">—</strong>
+        <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-top:6px;">Saídas líquidas realizadas</p>
+      </article>
+
+      <article class="fs-surface fs-animate-in" style="padding:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <span style="font-size:0.78rem;font-weight:600;color:var(--fs-text-muted);">Comprometido (30d)</span>
+          <span style="width:32px;height:32px;border-radius:9px;background:var(--fs-amber-soft);color:var(--fs-amber);display:grid;place-items:center;">
+            <i data-lucide="calendar-clock" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <strong id="kpi-comprometido" class="fs-mono" style="font-size:1.45rem;display:block;">—</strong>
+        <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-top:6px;">Despesas previstas nos próximos 30 dias</p>
+      </article>
+    </section>
+
+    <!-- FinScore real -->
+    <section id="fs-score-card" class="fs-surface fs-animate-in" style="padding:24px;margin-bottom:20px;">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div class="lg:col-span-4" style="display:flex;align-items:center;gap:18px;">
+          <div class="fs-score-ring" style="--value:0;--ring-color:var(--fs-border-strong);width:104px;height:104px;">
+            <span class="fs-score-ring__value" style="font-size:1.65rem;">—</span>
+          </div>
+          <div style="min-width:0;">
+            <p style="font-size:0.72rem;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--fs-text-muted);">FinScore</p>
+            <h2 id="fs-score-faixa" class="fs-display" style="font-size:1.25rem;font-weight:700;margin-top:2px;">Calculando...</h2>
+            <p id="fs-score-desc" style="font-size:0.78rem;color:var(--fs-text-muted);margin-top:4px;"></p>
+          </div>
+        </div>
+        <div id="fs-score-pilares" class="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- Fluxo + Próximos compromissos -->
+    <section class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+      <article class="fs-surface fs-animate-in xl:col-span-2" style="padding:24px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:18px;gap:12px;flex-wrap:wrap;">
+          <div>
+            <h2 class="fs-display" style="font-size:1rem;font-weight:700;">Fluxo diário do mês</h2>
+            <p id="fs-fluxo-legenda" style="font-size:0.78rem;color:var(--fs-text-muted);margin-top:3px;">Carregando movimentos...</p>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;font-size:0.72rem;color:var(--fs-text-muted);">
+            <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:2px;background:var(--fs-teal);"></span>Entradas</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:8px;height:8px;border-radius:2px;background:var(--fs-rose);"></span>Saídas</span>
+          </div>
+        </div>
+        <div id="fs-fluxo-chart" style="height:220px;display:flex;align-items:flex-end;gap:3px;border-bottom:1px solid var(--fs-border);padding:0 6px;"></div>
+        <div id="fs-fluxo-labels" style="display:flex;justify-content:space-between;padding-top:10px;font-size:0.68rem;color:var(--fs-text-muted);"></div>
+      </article>
+
+      <article class="fs-surface fs-animate-in" style="padding:24px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div>
+            <h2 class="fs-display" style="font-size:1rem;font-weight:700;">Próximos compromissos</h2>
+            <p style="font-size:0.76rem;color:var(--fs-text-muted);margin-top:2px;">Ação rápida para pagar ou receber</p>
+          </div>
+          <a href="planning.html" style="font-size:0.76rem;color:var(--fs-indigo);font-weight:600;text-decoration:none;">Ver tudo</a>
+        </div>
+        <div id="fs-dashboard-compromissos"></div>
+      </article>
+    </section>
+
+    <!-- Contas + Previsão 30d -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5" style="margin-top:20px;">
+      <article class="fs-surface fs-animate-in" style="padding:24px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div>
+            <h2 class="fs-display" style="font-size:1rem;font-weight:700;">Contas</h2>
+            <p style="font-size:0.76rem;color:var(--fs-text-muted);margin-top:2px;">Onde seu dinheiro está agora</p>
+          </div>
+          <a href="accounts.html" style="font-size:0.78rem;color:var(--fs-indigo);font-weight:600;text-decoration:none;">Gerenciar</a>
+        </div>
+        <div id="fs-dashboard-contas"></div>
+      </article>
+
+      <article class="fs-surface fs-animate-in" style="padding:24px;display:flex;flex-direction:column;justify-content:space-between;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+          <div>
+            <h2 class="fs-display" style="font-size:1rem;font-weight:700;">Previsão para 30 dias</h2>
+            <p style="font-size:0.76rem;color:var(--fs-text-muted);margin-top:2px;">Projeção com base no que já está planejado</p>
+          </div>
+          <i data-lucide="line-chart" class="w-5 h-5" style="color:var(--fs-indigo);"></i>
+        </div>
+        <div style="padding:18px;border-radius:var(--fs-radius-md);background:var(--fs-surface-2);border:1px solid var(--fs-border);">
+          <strong id="kpi-previsao" class="fs-mono" style="font-size:1.75rem;display:block;">—</strong>
+          <p id="fs-previsao-texto" style="font-size:0.78rem;color:var(--fs-text-muted);margin-top:8px;">Calculando com os lançamentos futuros cadastrados.</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script type="module">
+    import { iniciarPagina } from '../js/app.js';
+    import { inicializarDashboard } from '../js/modules/dashboard.js';
+    import { abrirLancamentoRapido } from '../components/quickEntryModal.js';
+
+    iniciarPagina('dashboard', (user) => {
+      document.getElementById('fs-nome-usuario').textContent =
+        (user.user_metadata?.display_name || user.email || '').split(' ')[0] || 'usuário';
+
+      document.getElementById('fs-dash-btn-transfer')?.addEventListener('click', () => {
+        abrirLancamentoRapido({ tipo: 'transfer' });
+      });
+
+      if (window.lucide) window.lucide.createIcons();
+      inicializarDashboard();
+    });
+  </script>
+</body>
+</html>

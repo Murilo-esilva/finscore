@@ -4,21 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FinScore — Relatórios</title>
-
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
-
+  <link rel="icon" type="image/svg+xml" href="../assets/icons/icon.svg" />
+  <link rel="manifest" href="../manifest.json" />
+  <meta name="theme-color" content="#4F46E5" />
   <link rel="stylesheet" href="../css/variables.css" />
   <link rel="stylesheet" href="../css/style.css" />
-
   <script>
-    (function () {
-      const salvo = localStorage.getItem('fs-theme') || 'system';
-      const escuro = window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.setAttribute('data-theme', salvo === 'system' ? (escuro ? 'dark' : 'light') : salvo);
+    (function(){
+      const s=localStorage.getItem('fs-theme')||'system';
+      const d=window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme',s==='system'?(d?'dark':'light'):s);
     })();
   </script>
 </head>
@@ -26,31 +27,119 @@
   <div id="sidebar-root"></div>
   <div id="navbar-root" class="lg:pl-[var(--fs-sidebar-w)]"></div>
 
-  <main class="lg:pl-[var(--fs-sidebar-w)] p-5 lg:p-8" style="max-width:1400px; margin:0 auto;">
-    <div style="margin-bottom:24px;" class="fs-animate-in">
-      <h1 class="fs-display" style="font-size:1.6rem; font-weight:700;">Relatórios</h1>
-      <p style="color:var(--fs-text-muted); font-size:0.9rem; margin-top:4px;">
-        Visões mensais, semanais, anuais e por categoria, forma de pagamento e localização.
-      </p>
-    </div>
-
-    <div class="fs-surface fs-animate-in" style="padding:24px;">
-      <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:48px 16px; gap:12px;">
-        <div class="fs-empty-icon"><i data-lucide="bar-chart-3" class="w-6 h-6"></i></div>
-        <p style="font-weight:600;">Os gráficos chegam na etapa "Gráficos" e "Relatórios"</p>
-        <p style="font-size:0.85rem; color:var(--fs-text-muted); text-align:center; max-width:380px;">
-          Esta página está pronta para receber Chart.js (pizza, linha, barra, área) e os filtros
-          de período, categoria e localização.
-        </p>
+  <main class="lg:pl-[var(--fs-sidebar-w)] p-4 sm:p-6 lg:p-8" style="max-width:1400px;margin:0 auto;">
+    <section class="fs-animate-in" style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap;">
+      <div>
+        <p style="font-size:0.72rem;font-weight:700;letter-spacing:0.06em;color:var(--fs-text-muted);text-transform:uppercase;margin-bottom:4px;">Análises</p>
+        <h1 class="fs-display" style="font-size:1.75rem;font-weight:700;">Relatórios</h1>
+        <p style="color:var(--fs-text-muted);font-size:0.88rem;margin-top:4px;">Entenda para onde vai seu dinheiro e como seu caixa evolui.</p>
       </div>
-    </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="fs-rep-periodo" class="fs-input" style="width:auto;">
+          <option value="month">Este mês</option>
+          <option value="prev_month">Mês anterior</option>
+          <option value="3m">Últimos 3 meses</option>
+          <option value="6m">Últimos 6 meses</option>
+          <option value="12m">Últimos 12 meses</option>
+        </select>
+        <button id="fs-rep-export-csv" type="button" class="fs-btn fs-btn-secondary">
+          <i data-lucide="download" class="w-4 h-4"></i> Exportar CSV
+        </button>
+      </div>
+    </section>
+
+    <div id="fs-reports-erro" class="fs-alert-error" hidden style="margin-bottom:18px;" role="alert"></div>
+
+    <!-- KPIs -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" style="margin-bottom:20px;">
+      <article class="fs-surface" style="padding:18px 20px;">
+        <p style="font-size:0.75rem;font-weight:600;color:var(--fs-text-muted);">Receitas líquidas</p>
+        <strong id="fs-rep-receitas" class="fs-mono" style="display:block;font-size:1.35rem;margin-top:6px;color:var(--fs-teal);">—</strong>
+      </article>
+      <article class="fs-surface" style="padding:18px 20px;">
+        <p style="font-size:0.75rem;font-weight:600;color:var(--fs-text-muted);">Despesas líquidas</p>
+        <strong id="fs-rep-despesas" class="fs-mono" style="display:block;font-size:1.35rem;margin-top:6px;color:var(--fs-rose);">—</strong>
+      </article>
+      <article class="fs-surface" style="padding:18px 20px;">
+        <p style="font-size:0.75rem;font-weight:600;color:var(--fs-text-muted);">Resultado do período</p>
+        <strong id="fs-rep-resultado" class="fs-mono" style="display:block;font-size:1.35rem;margin-top:6px;">—</strong>
+      </article>
+      <article class="fs-surface" style="padding:18px 20px;">
+        <p style="font-size:0.75rem;font-weight:600;color:var(--fs-text-muted);">% Despesas essenciais</p>
+        <strong id="fs-rep-essenciais" class="fs-mono" style="display:block;font-size:1.35rem;margin-top:6px;">—</strong>
+        <p id="fs-rep-essenciais-sub" style="font-size:0.7rem;color:var(--fs-text-muted);margin-top:3px;"></p>
+      </article>
+    </section>
+
+    <!-- Evolução Mensal -->
+    <section class="fs-surface" style="padding:22px;margin-bottom:20px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+        <div>
+          <h2 class="fs-display" style="font-size:1.05rem;font-weight:700;">Evolução mensal</h2>
+          <p style="font-size:0.76rem;color:var(--fs-text-muted);">Entradas × saídas × resultado (transferências excluídas)</p>
+        </div>
+        <select id="fs-rep-evolucao" class="fs-input" style="width:auto;">
+          <option value="6">Últimos 6 meses</option>
+          <option value="12">Últimos 12 meses</option>
+        </select>
+      </div>
+      <div style="height:260px;position:relative;">
+        <canvas id="fs-chart-evolucao"></canvas>
+      </div>
+    </section>
+
+    <!-- Categorias -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5" style="margin-bottom:20px;">
+      <article class="fs-surface" style="padding:22px;">
+        <h2 class="fs-display" style="font-size:1.05rem;font-weight:700;margin-bottom:4px;">Despesas por categoria</h2>
+        <p style="font-size:0.76rem;color:var(--fs-text-muted);margin-bottom:16px;">Distribuição e ranking no período</p>
+        <div style="height:200px;position:relative;margin-bottom:16px;">
+          <canvas id="fs-chart-despesas-cat"></canvas>
+        </div>
+        <div id="fs-rank-despesas"></div>
+      </article>
+
+      <article class="fs-surface" style="padding:22px;display:flex;flex-direction:column;gap:20px;">
+        <div>
+          <h2 class="fs-display" style="font-size:1.05rem;font-weight:700;margin-bottom:4px;">Essenciais × Não essenciais</h2>
+          <p style="font-size:0.76rem;color:var(--fs-text-muted);margin-bottom:12px;">Baseado na marcação das suas categorias</p>
+          <div style="height:190px;position:relative;">
+            <canvas id="fs-chart-essenciais"></canvas>
+          </div>
+        </div>
+        <div>
+          <h3 class="fs-display" style="font-size:0.95rem;font-weight:700;margin-bottom:10px;">Receitas por categoria</h3>
+          <div id="fs-rank-receitas"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Projeção de caixa -->
+    <section class="fs-surface" style="padding:22px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+        <div>
+          <h2 class="fs-display" style="font-size:1.05rem;font-weight:700;">Projeção de caixa</h2>
+          <p style="font-size:0.76rem;color:var(--fs-text-muted);">Saldo disponível + compromissos futuros e pendências em atraso</p>
+        </div>
+        <select id="fs-rep-horizonte" class="fs-input" style="width:auto;">
+          <option value="30">Próximos 30 dias</option>
+          <option value="60">Próximos 60 dias</option>
+          <option value="90">Próximos 90 dias</option>
+        </select>
+      </div>
+      <div style="height:240px;position:relative;">
+        <canvas id="fs-chart-projecao"></canvas>
+      </div>
+    </section>
   </main>
 
   <script type="module">
     import { iniciarPagina } from '../js/app.js';
+    import { inicializarRelatorios } from '../js/modules/charts.js';
 
     iniciarPagina('reports', () => {
       if (window.lucide) window.lucide.createIcons();
+      inicializarRelatorios();
     });
   </script>
 </body>

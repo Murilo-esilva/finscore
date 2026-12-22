@@ -2,130 +2,163 @@ import {
   listarLancamentos,
   listarLancamentosFuturos,
   listarCategorias,
-  criarLancamento,
-  criarLancamentoFuturo,
+  atualizarLancamento,
   reverterLancamento,
+  calcularResumoLiquido,
   rotuloTipoConta,
-} from "../../services/expenseService.js?v=20261007-expense6";
+} from "../../services/expenseService.js";
 import { listarContas } from "../../services/accountService.js";
+import { abrirLancamentoRapido } from "../../components/quickEntryModal.js";
+import { abrirModalEfetivar } from "../../components/settleModal.js";
+import { abrirModal, confirmar } from "../../components/modal.js";
+import { showToast } from "../../components/toast.js";
+import { skeletonLinhas } from "../../components/loader.js";
+import {
+  esc,
+  formatarCentavos,
+  formatarDataISO,
+  hojeISO,
+  parseCentavosInput,
+  traduzirErroSupabase,
+} from "./utils.js";
 
-const moeda = (cents) =>
-  new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(Number(cents || 0) / 100);
-
-const esc = (value = "") =>
-  String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-
+let contasDisponiveis = [];
 let categoriasDisponiveis = [];
 let lancamentosDisponiveis = [];
-let lancamentosFuturosDisponiveis = [];
+let futurosDisponiveis = [];
+let listenerDataRegistrado = false;
 
-function dataHojeISO() {
-  const hoje = new Date();
-  return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
-}
-
-function adicionarDiasISO(dias) {
-  const d = new Date();
-  d.setDate(d.getDate() + dias);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function formatarData(data) {
-  if (!data) return "—";
-  const [ano, mes, dia] = data.split("-");
-  return `${dia}/${mes}/${ano}`;
-}
-
-function abrirModal() {
-  const modal = document.getElementById("fs-modal-lancamento");
-  const form = document.getElementById("fs-form-lancamento");
-  const erro = document.getElementById("fs-form-lancamento-erro");
-  const data = document.getElementById("fs-lancamento-data");
-
-  if (!modal) return;
-
-  form?.reset();
-  if (erro) erro.hidden = true;
-  if (data) data.value = dataHojeISO();
-
-  modal.hidden = false;
-  modal.setAttribute("aria-hidden", "false");
-  modal.style.display = "grid";
-  atualizarCategoriasPorTipo();
-
-  requestAnimationFrame(() =>
-    document.getElementById("fs-lancamento-descricao")?.focus()
+function abrirModalEdicaoLancamento(lancamento) {
+  const isReceita = lancamento.kind === "income" || lancamento.direction === "credit";
+  const categoriasDoTipo = categoriasDisponiveis.filter(
+    (c) => !c.archived_at && c.nature === (isReceita ? "income" : "expense")
   );
+  const valorInicial = (Number(lancamento.amount_cents || 0) / 100).toFixed(2);
+
+  const { fechar, elemento } = abrirModal({
+    titulo: isReceita ? "Editar receita" : "Editar despesa",
+    subtitulo: "Edição direta do registro — o saldo das contas é recalculado automaticamente.",
+    maxWidth: "500px",
+    conteudoHTML: `
+      <form id="fs-edit-tx-form" style="display:flex;flex-direction:column;gap:14px;">
+        <div id="fs-edit-tx-erro" class="fs-alert-error" hidden></div>
+
+        <label>
+          <span class="fs-label">Descrição</span>
+          <input id="fs-edit-tx-desc" class="fs-input" type="text" maxlength="180" value="${esc(lancamento.description || "")}" required />
+        </label>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label>
+            <span class="fs-label">Valor (R$)</span>
+            <input id="fs-edit-tx-valor" class="fs-input fs-mono" type="number" step="0.01" min="0.01" inputmode="decimal" value="${esc(valorInicial)}" required />
+          </label>
+          <label>
+            <span class="fs-label">Data</span>
+            <input id="fs-edit-tx-data" class="fs-input" type="date" value="${esc(lancamento.occurred_on || hojeISO())}" required />
+          </label>
+        </div>
+
+        <label>
+          <span class="fs-label">Conta</span>
+          <select id="fs-edit-tx-conta" class="fs-input" required>
+            ${contasDisponiveis
+              .map(
+                (c) =>
+                  `<option value="${esc(c.id)}" ${c.id === lancamento.account_id ? "selected" : ""}>${esc(c.name)} — ${esc(rotuloTipoConta(c.type))}</option>`
+              )
+              .join("")}
+          </select>
+        </label>
+
+        <label>
+          <span class="fs-label">Categoria</span>
+          <select id="fs-edit-tx-cat" class="fs-input" required>
+            <option value="">Selecione uma categoria</option>
+            ${categoriasDoTipo
+              .map(
+                (c) =>
+                  `<option value="${esc(c.id)}" ${c.id === lancamento.category_id ? "selected" : ""}>${esc(c.name)}</option>`
+              )
+              .join("")}
+          </select>
+        </label>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:6px;">
+          <button type="button" data-edit-cancel class="fs-btn fs-btn-secondary">Cancelar</button>
+          <button id="fs-edit-tx-submit" type="submit" class="fs-btn fs-btn-primary">Salvar alterações</button>
+        </div>
+      </form>
+    `,
+  });
+
+  const q = (s) => elemento.querySelector(s);
+  q("[data-edit-cancel]")?.addEventListener("click", () => fechar());
+
+  q("#fs-edit-tx-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const erroEl = q("#fs-edit-tx-erro");
+    const submitBtn = q("#fs-edit-tx-submit");
+    erroEl.hidden = true;
+    submitBtn.disabled = true;
+
+    try {
+      const amountCents = parseCentavosInput(q("#fs-edit-tx-valor").value);
+      const occurredOn = q("#fs-edit-tx-data").value;
+      const accountId = q("#fs-edit-tx-conta").value;
+      const categoryId = q("#fs-edit-tx-cat").value;
+      const description = q("#fs-edit-tx-desc").value.trim();
+
+      if (!(amountCents > 0)) throw new Error("amount_must_be_positive");
+      if (!categoryId) throw new Error("category_required_for_expense");
+      if (!description) throw new Error("description_required");
+
+      await atualizarLancamento({
+        id: lancamento.id,
+        account_id: accountId,
+        category_id: categoryId,
+        amount_cents: amountCents,
+        occurred_on: occurredOn,
+        description,
+      });
+
+      showToast("Lançamento atualizado!", "success");
+      fechar();
+      await carregarDados();
+      window.dispatchEvent(new CustomEvent("finscore:data-changed", { detail: { source: "expenses-edit" } }));
+    } catch (err) {
+      erroEl.textContent = traduzirErroSupabase(err, "Não foi possível atualizar o lançamento.");
+      erroEl.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
 }
 
-function fecharModal() {
-  const modal = document.getElementById("fs-modal-lancamento");
-  const form = document.getElementById("fs-form-lancamento");
-  const erro = document.getElementById("fs-form-lancamento-erro");
-
-  if (!modal) return;
-
-  modal.setAttribute("aria-hidden", "true");
-  modal.style.display = "none";
-  form?.reset();
-  if (erro) erro.hidden = true;
-}
-
-function atualizarCategoriasPorTipo() {
-  const tipo = document.getElementById("fs-lancamento-tipo")?.value;
-  const select = document.getElementById("fs-lancamento-categoria");
-  if (!select) return;
-
-  const categorias = categoriasDisponiveis.filter(
-    (categoria) => categoria.nature === tipo
-  );
-
-  select.required = true;
-  select.innerHTML = categorias.length
-    ? '<option value="">Selecione uma categoria</option>' +
-      categorias.map((categoria) =>
-        `<option value="${esc(categoria.id)}">${esc(categoria.name)}</option>`
-      ).join("")
-    : `<option value="">Nenhuma categoria de ${tipo === "expense" ? "despesa" : "receita"} cadastrada</option>`;
-}
-
-function renderizarContasSelect(contas) {
-  const select = document.getElementById("fs-lancamento-conta");
-  if (!select) return;
-
-  select.innerHTML = contas.length
-    ? contas.map((conta) =>
-        `<option value="${esc(conta.id)}">${esc(conta.name)} — ${esc(rotuloTipoConta(conta.type))}</option>`
-      ).join("")
-    : '<option value="">Nenhuma conta cadastrada</option>';
-}
-
-function renderizarFiltros(contas) {
+function renderizarFiltros() {
   const conta = document.getElementById("fs-filtro-conta");
   const categoria = document.getElementById("fs-filtro-categoria");
 
   if (conta) {
+    const atual = conta.value;
     conta.innerHTML =
       '<option value="">Todas as contas</option>' +
-      contas.map((item) =>
-        `<option value="${esc(item.id)}">${esc(item.name)}</option>`
-      ).join("");
+      contasDisponiveis.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+    conta.value = atual;
   }
 
   if (categoria) {
+    const atual = categoria.value;
     categoria.innerHTML =
       '<option value="">Todas as categorias</option>' +
-      categoriasDisponiveis.map((item) =>
-        `<option value="${esc(item.id)}">${esc(item.name)} · ${item.nature === "expense" ? "Despesa" : "Receita"}</option>`
-      ).join("");
+      categoriasDisponiveis
+        .filter((c) => !c.archived_at)
+        .map(
+          (c) =>
+            `<option value="${esc(c.id)}">${esc(c.name)} · ${c.nature === "expense" ? "Despesa" : "Receita"}</option>`
+        )
+        .join("");
+    categoria.value = atual;
   }
 }
 
@@ -137,94 +170,248 @@ function aplicarFiltros() {
   const periodo = document.getElementById("fs-filtro-periodo")?.value || "all";
 
   const hoje = new Date();
-  const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
-  const inicioMesISO = `${inicioMes.getFullYear()}-${String(inicioMes.getMonth() + 1).padStart(2, "0")}-01`;
-  const limite = new Date(hoje);
-  limite.setMonth(limite.getMonth() - (periodo === "3m" ? 3 : 1));
-  const limiteISO = `${limite.getFullYear()}-${String(limite.getMonth() + 1).padStart(2, "0")}-${String(limite.getDate()).padStart(2, "0")}`;
+  const inicioMesISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-01`;
+  const limite3m = new Date(hoje);
+  limite3m.setMonth(limite3m.getMonth() - 3);
+  const limite3mISO = `${limite3m.getFullYear()}-${String(limite3m.getMonth() + 1).padStart(2, "0")}-${String(limite3m.getDate()).padStart(2, "0")}`;
 
   const filtrados = lancamentosDisponiveis.filter((item) => {
-    if (tipo && (item.direction === "credit" ? "income" : "expense") !== tipo) return false;
+    const itemTipo =
+      item.kind === "transfer" || item.transfer_id
+        ? "transfer"
+        : item.kind === "reversal"
+        ? "reversal"
+        : item.direction === "credit"
+        ? "income"
+        : "expense";
+
+    if (tipo && itemTipo !== tipo) return false;
     if (conta && item.account_id !== conta) return false;
     if (categoria && item.category_id !== categoria) return false;
     if (busca && !String(item.description || "").toLowerCase().includes(busca)) return false;
     if (periodo === "month" && item.occurred_on < inicioMesISO) return false;
-    if (periodo === "3m" && item.occurred_on < limiteISO) return false;
+    if (periodo === "3m" && item.occurred_on < limite3mISO) return false;
     return true;
   });
 
-  renderizarTabela(filtrados);
+  renderizarHistorico(filtrados);
   atualizarResumo(filtrados);
 }
 
-function renderizarTabela(lancamentos) {
-  const corpo = document.getElementById("fs-lancamentos-lista");
-  const vazio = document.getElementById("fs-lancamentos-vazio");
-  const contador = document.getElementById("fs-lancamentos-contador");
+function atualizarResumo(lancamentos) {
+  const resumo = calcularResumoLiquido(lancamentos);
+  document.getElementById("fs-total-receitas").textContent = formatarCentavos(resumo.receitasCents);
+  document.getElementById("fs-total-despesas").textContent = formatarCentavos(resumo.despesasCents);
+  document.getElementById("fs-total-lancamentos").textContent = String(lancamentos.length);
+}
 
+function renderizarHistorico(lancamentos) {
+  const corpo = document.getElementById("fs-lancamentos-lista");
+  const cardsMobile = document.getElementById("fs-lancamentos-cards");
+  const vazio = document.getElementById("fs-lancamentos-vazio");
+  const tabelaWrap = document.getElementById("fs-lancamentos-tabela-wrap");
+  const contador = document.getElementById("fs-lancamentos-contador");
   if (!corpo || !vazio) return;
 
   if (contador) contador.textContent = `${lancamentos.length} lançamento(s)`;
 
   if (!lancamentos.length) {
     corpo.innerHTML = "";
+    if (cardsMobile) cardsMobile.innerHTML = "";
+    if (tabelaWrap) tabelaWrap.hidden = true;
     vazio.hidden = false;
     return;
   }
 
   vazio.hidden = true;
-  corpo.innerHTML = lancamentos.map((item) => {
+  if (tabelaWrap) tabelaWrap.hidden = false;
+
+  const infoItem = (item) => {
+    const isTransfer = item.kind === "transfer" || Boolean(item.transfer_id);
+    const isReversal = item.kind === "reversal";
     const credito = item.direction === "credit";
     const sinal = credito ? "+" : "-";
-    const classe = credito ? "color:var(--fs-teal)" : "color:var(--fs-rose)";
-    const conta = item.conta?.name || "Conta removida";
-    const categoria = item.categoria?.name || "Sem categoria";
-    const reversivel = item.kind !== "reversal";
+    const cor = isTransfer
+      ? "var(--fs-indigo)"
+      : isReversal
+      ? "var(--fs-text-muted)"
+      : credito
+      ? "var(--fs-teal)"
+      : "var(--fs-rose)";
+    const badge = isTransfer
+      ? `<span class="fs-badge fs-badge-indigo">Transferência</span>`
+      : isReversal
+      ? `<span class="fs-badge fs-badge-neutral">Estorno</span>`
+      : item.ja_revertido
+      ? `<span class="fs-badge fs-badge-amber">Revertido</span>`
+      : credito
+      ? `<span class="fs-badge fs-badge-teal">Receita</span>`
+      : `<span class="fs-badge fs-badge-rose">Despesa</span>`;
 
-    return `
-      <tr style="border-bottom:1px solid var(--fs-border);">
-        <td style="padding:13px 14px;white-space:nowrap;">${formatarData(item.occurred_on)}</td>
-        <td style="padding:13px 14px;min-width:220px;">
-          <strong style="font-size:.8rem;">${esc(item.description)}</strong>
-          <p style="font-size:.68rem;color:var(--fs-text-muted);margin-top:3px;">${esc(conta)}</p>
-        </td>
-        <td style="padding:13px 14px;color:var(--fs-text-muted);font-size:.75rem;">
-          <span>${credito ? "Receita" : "Despesa"}</span>
-          <p style="font-size:.66rem;margin-top:3px;">${esc(categoria)}${item.kind === "reversal" ? " · Reversão" : ""}</p>
-        </td>
-        <td style="padding:13px 14px;text-align:right;white-space:nowrap;font-family:var(--fs-font-mono);font-weight:700;${classe}">${sinal} ${moeda(item.amount_cents)}</td>
-        <td style="padding:13px 14px;text-align:right;white-space:nowrap;">
-          ${reversivel ? `
-            <button type="button" class="fs-btn fs-btn-secondary fs-btn-reverter" data-id="${esc(item.id)}" style="padding:7px 9px;" title="Reverter lançamento">
-              <i data-lucide="undo-2" class="w-4 h-4"></i>
-            </button>
-          ` : ""}
-        </td>
-      </tr>`;
-  }).join("");
+    const editavel = !isTransfer && !isReversal && item.kind !== "opening_balance" && !item.ja_revertido;
+    const reversivel = !isReversal && item.kind !== "opening_balance" && !item.ja_revertido;
+    const conta = item.conta?.name || "Conta arquivada";
+    const categoria = isTransfer ? "Entre contas" : item.categoria?.name || "Sem categoria";
 
-  corpo.querySelectorAll(".fs-btn-reverter").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const lancamento = lancamentosDisponiveis.find((item) => item.id === button.dataset.id);
-      if (!lancamento) return;
+    return { isTransfer, isReversal, credito, sinal, cor, badge, editavel, reversivel, conta, categoria };
+  };
 
-      if (!window.confirm(
-        `Reverter "${lancamento.description}" de ${moeda(lancamento.amount_cents)}? O lançamento original será preservado.`
-      )) return;
+  // Tabela desktop
+  corpo.innerHTML = lancamentos
+    .map((item) => {
+      const i = infoItem(item);
+      return `
+        <tr>
+          <td style="white-space:nowrap;color:var(--fs-text-muted);">${formatarDataISO(item.occurred_on)}</td>
+          <td>
+            <strong style="font-size:0.86rem;display:block;">${esc(item.description)}</strong>
+            <span style="font-size:0.72rem;color:var(--fs-text-muted);">${esc(i.conta)}</span>
+          </td>
+          <td>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${i.badge}</div>
+            <span style="font-size:0.72rem;color:var(--fs-text-muted);display:block;margin-top:3px;">${esc(i.categoria)}</span>
+          </td>
+          <td class="fs-mono" style="text-align:right;white-space:nowrap;font-weight:700;color:${i.cor};">
+            ${i.sinal} ${formatarCentavos(item.amount_cents)}
+          </td>
+          <td style="text-align:right;white-space:nowrap;">
+            <div style="display:inline-flex;gap:6px;">
+              ${i.editavel ? `<button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-editar-tx" data-id="${esc(item.id)}" title="Editar lançamento" aria-label="Editar lançamento"><i data-lucide="pencil" class="w-4 h-4"></i></button>` : ""}
+              ${i.reversivel ? `<button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-reverter" data-id="${esc(item.id)}" title="Reverter lançamento" aria-label="Reverter lançamento" style="color:var(--fs-rose);"><i data-lucide="undo-2" class="w-4 h-4"></i></button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+    })
+    .join("");
 
-      button.disabled = true;
+  // Cards mobile
+  if (cardsMobile) {
+    cardsMobile.innerHTML = lancamentos
+      .map((item) => {
+        const i = infoItem(item);
+        return `
+          <article style="padding:14px 16px;border-bottom:1px solid var(--fs-border);display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+              <div style="min-width:0;">
+                <strong style="font-size:0.88rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(item.description)}</strong>
+                <p style="font-size:0.72rem;color:var(--fs-text-muted);margin-top:2px;">
+                  ${formatarDataISO(item.occurred_on)} · ${esc(i.conta)} · ${esc(i.categoria)}
+                </p>
+              </div>
+              <strong class="fs-mono" style="font-size:0.88rem;white-space:nowrap;color:${i.cor};">
+                ${i.sinal} ${formatarCentavos(item.amount_cents)}
+              </strong>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div>${i.badge}</div>
+              <div style="display:flex;gap:6px;">
+                ${i.editavel ? `<button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-editar-tx" data-id="${esc(item.id)}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Editar</button>` : ""}
+                ${i.reversivel ? `<button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-reverter" data-id="${esc(item.id)}" style="color:var(--fs-rose);"><i data-lucide="undo-2" class="w-3.5 h-3.5"></i> Estornar</button>` : ""}
+              </div>
+            </div>
+          </article>`;
+      })
+      .join("");
+  }
 
+  vincularAcoesHistorico(document);
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function vincularAcoesHistorico(escopo) {
+  escopo.querySelectorAll(".fs-btn-editar-tx").forEach((btn) => {
+    btn.onclick = () => {
+      const tx = lancamentosDisponiveis.find((item) => item.id === btn.dataset.id);
+      if (tx) abrirModalEdicaoLancamento(tx);
+    };
+  });
+
+  escopo.querySelectorAll(".fs-btn-reverter").forEach((btn) => {
+    btn.onclick = async () => {
+      const tx = lancamentosDisponiveis.find((item) => item.id === btn.dataset.id);
+      if (!tx) return;
+
+      const isTransfer = tx.kind === "transfer" || Boolean(tx.transfer_id);
+      const ok = await confirmar({
+        titulo: isTransfer ? "Reverter transferência" : "Reverter lançamento",
+        mensagem: isTransfer
+          ? `Reverter "${tx.description}" (${formatarCentavos(tx.amount_cents)})? Os dois lados da transferência (origem e destino) serão estornados juntos.`
+          : `Reverter "${tx.description}" de ${formatarCentavos(tx.amount_cents)}? O lançamento original será preservado no histórico.`,
+        textoConfirmar: "Reverter",
+        variante: "danger",
+      });
+      if (!ok) return;
+
+      btn.disabled = true;
       try {
-        await reverterLancamento(lancamento.id);
+        await reverterLancamento(tx.id);
+        showToast(isTransfer ? "Transferência revertida nas duas contas." : "Lançamento revertido.", "success");
         await carregarDados();
-      } catch (error) {
-        const erro = document.getElementById("fs-lancamentos-erro");
-        if (erro) {
-          erro.hidden = false;
-          erro.textContent = error?.message || "Não foi possível reverter o lançamento.";
-        }
+        window.dispatchEvent(new CustomEvent("finscore:data-changed", { detail: { source: "expenses-reverse" } }));
+      } catch (err) {
+        showToast(traduzirErroSupabase(err, "Não foi possível reverter o lançamento."), "error");
       } finally {
-        button.disabled = false;
+        btn.disabled = false;
+      }
+    };
+  });
+}
+
+function renderizarFuturos(futuros) {
+  const corpo = document.getElementById("fs-lancamentos-futuros-lista");
+  const vazio = document.getElementById("fs-lancamentos-futuros-vazio");
+  const wrap = document.getElementById("fs-lancamentos-futuros-wrap");
+  const contador = document.getElementById("fs-lancamentos-futuros-contador");
+  if (!corpo || !vazio) return;
+
+  if (contador) contador.textContent = `${futuros.length} compromisso(s) pendente(s)`;
+
+  if (!futuros.length) {
+    corpo.innerHTML = "";
+    if (wrap) wrap.hidden = true;
+    vazio.hidden = false;
+    return;
+  }
+
+  vazio.hidden = true;
+  if (wrap) wrap.hidden = false;
+  const hoje = hojeISO();
+
+  corpo.innerHTML = futuros
+    .map((item) => {
+      const isReceita = item.kind === "income";
+      const atrasado = item.due_on < hoje;
+      return `
+        <tr>
+          <td style="white-space:nowrap;">
+            <span style="color:${atrasado ? "var(--fs-rose)" : "var(--fs-text-muted)"};font-weight:${atrasado ? "600" : "400"};">${formatarDataISO(item.due_on)}</span>
+            ${atrasado ? `<span class="fs-badge fs-badge-rose" style="margin-left:6px;">Atrasado</span>` : ""}
+          </td>
+          <td>
+            <strong style="font-size:0.86rem;display:block;">${esc(item.description)}</strong>
+            <span style="font-size:0.72rem;color:var(--fs-text-muted);">${esc(item.conta?.name || "Sem conta")}</span>
+          </td>
+          <td>
+            <span class="fs-badge ${isReceita ? "fs-badge-teal" : "fs-badge-amber"}">${isReceita ? "Receita prevista" : "Despesa prevista"}</span>
+            ${item.recurrence_rule_id ? `<span class="fs-badge fs-badge-neutral" style="margin-left:4px;">Recorrente</span>` : ""}
+          </td>
+          <td class="fs-mono" style="text-align:right;white-space:nowrap;font-weight:700;color:${isReceita ? "var(--fs-teal)" : "var(--fs-rose)"};">
+            ${isReceita ? "+" : "-"} ${formatarCentavos(item.amount_cents)}
+          </td>
+          <td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="fs-btn fs-btn-sm ${isReceita ? "fs-btn-success" : "fs-btn-primary"} fs-btn-settle-future" data-id="${esc(item.id)}">
+              ${isReceita ? "Receber" : "Pagar"}
+            </button>
+          </td>
+        </tr>`;
+    })
+    .join("");
+
+  corpo.querySelectorAll(".fs-btn-settle-future").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = futuros.find((f) => f.id === btn.dataset.id);
+      if (item) {
+        abrirModalEfetivar(item, { contas: contasDisponiveis, categorias: categoriasDisponiveis });
       }
     });
   });
@@ -232,188 +419,52 @@ function renderizarTabela(lancamentos) {
   if (window.lucide) window.lucide.createIcons();
 }
 
-function renderizarLancamentosFuturos(lancamentos) {
-  const corpo = document.getElementById("fs-lancamentos-futuros-lista");
-  const vazio = document.getElementById("fs-lancamentos-futuros-vazio");
-  const contador = document.getElementById("fs-lancamentos-futuros-contador");
-  if (!corpo || !vazio) return;
-
-  if (contador) contador.textContent = `${lancamentos.length} lançamento(s) futuro(s)`;
-
-  if (!lancamentos.length) {
-    corpo.innerHTML = "";
-    vazio.hidden = false;
-    return;
-  }
-
-  vazio.hidden = true;
-  corpo.innerHTML = lancamentos.map((item) => {
-    const receita = item.kind === "income";
-    const sinal = receita ? "+" : "-";
-    const classe = receita ? "color:var(--fs-teal)" : "color:var(--fs-rose)";
-    const conta = item.conta?.name || "Conta removida";
-    const categoria = item.categoria?.name || "Sem categoria";
-    const recorrente = item.recurrence_rule_id
-      ? '<span style="margin-left:6px;padding:3px 7px;border-radius:999px;background:var(--fs-surface-2);">Recorrente</span>'
-      : "";
-
-    return `
-      <tr style="border-bottom:1px solid var(--fs-border);">
-        <td style="padding:13px 14px;white-space:nowrap;">${formatarData(item.due_on)}</td>
-        <td style="padding:13px 14px;min-width:220px;">
-          <strong style="font-size:.8rem;">${esc(item.description)}</strong>
-          <p style="font-size:.68rem;color:var(--fs-text-muted);margin-top:3px;">${esc(conta)}</p>
-        </td>
-        <td style="padding:13px 14px;color:var(--fs-text-muted);font-size:.75rem;">
-          <span>${receita ? "Receita prevista" : "Despesa prevista"}${recorrente}</span>
-          <p style="font-size:.66rem;margin-top:3px;">${esc(categoria)}</p>
-        </td>
-        <td style="padding:13px 14px;text-align:right;white-space:nowrap;font-family:var(--fs-font-mono);font-weight:700;${classe}">${sinal} ${moeda(item.amount_cents)}</td>
-      </tr>`;
-  }).join("");
-}
-
-function atualizarResumo(lancamentos) {
-  const receitas = lancamentos
-    .filter((item) => item.direction === "credit")
-    .reduce((soma, item) => soma + Number(item.amount_cents || 0), 0);
-
-  const despesas = lancamentos
-    .filter((item) => item.direction === "debit")
-    .reduce((soma, item) => soma + Number(item.amount_cents || 0), 0);
-
-  document.getElementById("fs-total-receitas").textContent = moeda(receitas);
-  document.getElementById("fs-total-despesas").textContent = moeda(despesas);
-  document.getElementById("fs-total-lancamentos").textContent = String(lancamentos.length);
-}
-
 async function carregarDados() {
   const [contas, categorias, lancamentos, futuros] = await Promise.all([
     listarContas(),
-    listarCategorias(),
+    listarCategorias({ incluirArquivadas: true }),
     listarLancamentos(),
     listarLancamentosFuturos(),
   ]);
 
+  contasDisponiveis = contas || [];
   categoriasDisponiveis = categorias || [];
   lancamentosDisponiveis = lancamentos || [];
-  lancamentosFuturosDisponiveis = futuros || [];
+  futurosDisponiveis = futuros || [];
 
-  renderizarContasSelect(contas);
-  atualizarCategoriasPorTipo();
-  renderizarFiltros(contas);
+  renderizarFiltros();
   aplicarFiltros();
-  renderizarLancamentosFuturos(lancamentosFuturosDisponiveis);
+  renderizarFuturos(futurosDisponiveis);
 }
 
 export async function inicializarLancamentos() {
   const erro = document.getElementById("fs-lancamentos-erro");
+  const corpo = document.getElementById("fs-lancamentos-lista");
+  if (corpo) {
+    corpo.innerHTML = `<tr><td colspan="5" style="padding:16px;">${skeletonLinhas(4, 42)}</td></tr>`;
+  }
 
-  document.getElementById("fs-fechar-lancamento")?.addEventListener("click", fecharModal);
-  document.getElementById("fs-cancelar-lancamento")?.addEventListener("click", fecharModal);
-  document.getElementById("fs-modal-lancamento")?.addEventListener("click", (event) => {
-    if (event.target.id === "fs-modal-lancamento") fecharModal();
+  document.getElementById("fs-btn-novo-gasto")?.addEventListener("click", () => abrirLancamentoRapido({ tipo: "expense" }));
+  document.getElementById("fs-btn-nova-transferencia")?.addEventListener("click", () => abrirLancamentoRapido({ tipo: "transfer" }));
+
+  ["fs-filtro-tipo", "fs-filtro-conta", "fs-filtro-categoria", "fs-filtro-periodo", "fs-filtro-busca"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener(el.tagName === "INPUT" ? "input" : "change", aplicarFiltros);
   });
 
-  const filtros = [
-    "fs-filtro-tipo",
-    "fs-filtro-conta",
-    "fs-filtro-categoria",
-    "fs-filtro-periodo",
-    "fs-filtro-busca",
-  ];
-
-  filtros.forEach((id) => {
-    const elemento = document.getElementById(id);
-    if (elemento) {
-      elemento.addEventListener(
-        elemento.tagName === "INPUT" ? "input" : "change",
-        aplicarFiltros
-      );
-    }
-  });
+  if (!listenerDataRegistrado) {
+    listenerDataRegistrado = true;
+    window.addEventListener("finscore:data-changed", () => carregarDados());
+  }
 
   try {
     await carregarDados();
-
-    const botaoNovo = document.getElementById("fs-btn-novo-gasto");
-    if (botaoNovo) {
-      botaoNovo.disabled = false;
-      botaoNovo.onclick = abrirModal;
-    }
   } catch (error) {
     console.error("FinScore Lançamentos:", error);
     if (erro) {
       erro.hidden = false;
-      erro.textContent = error?.message || "Não foi possível carregar os lançamentos.";
+      erro.textContent = traduzirErroSupabase(error, "Não foi possível carregar os lançamentos.");
     }
   }
-}
-
-export function configurarFormularioLancamento() {
-  const form = document.getElementById("fs-form-lancamento");
-  const erro = document.getElementById("fs-form-lancamento-erro");
-  if (!form || !erro || form.dataset.configurado === "true") return;
-
-  form.dataset.configurado = "true";
-
-  document.getElementById("fs-lancamento-tipo")?.addEventListener("change", atualizarCategoriasPorTipo);
-  document.addEventListener("keydown", (event) => {
-    const modal = document.getElementById("fs-modal-lancamento");
-    if (event.key === "Escape" && modal?.getAttribute("aria-hidden") === "false") {
-      fecharModal();
-    }
-  });
-
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    erro.hidden = true;
-
-    const botao = document.getElementById("fs-btn-salvar-lancamento");
-    if (botao) botao.disabled = true;
-
-    try {
-      const valor = Number(document.getElementById("fs-lancamento-valor")?.value || 0);
-      const tipo = document.getElementById("fs-lancamento-tipo").value;
-      const categoria = document.getElementById("fs-lancamento-categoria").value;
-      const data = document.getElementById("fs-lancamento-data").value;
-      const descricao = document.getElementById("fs-lancamento-descricao").value.trim();
-      const hoje = dataHojeISO();
-
-      if (!(valor > 0)) throw new Error("Informe um valor maior que zero.");
-      if (!categoria) throw new Error("Selecione uma categoria para a receita ou despesa.");
-      if (!data) throw new Error("Informe a data.");
-      if (!document.getElementById("fs-lancamento-conta").value) throw new Error("Selecione uma conta.");
-      if (!descricao) throw new Error("Informe uma descrição.");
-
-      if (data > hoje) {
-        await criarLancamentoFuturo({
-          account_id: document.getElementById("fs-lancamento-conta").value,
-          category_id: categoria || null,
-          type: tipo,
-          amount_cents: Math.round(valor * 100),
-          due_on: data,
-          description: descricao,
-        });
-      } else {
-        await criarLancamento({
-          account_id: document.getElementById("fs-lancamento-conta").value,
-          category_id: categoria || null,
-          type: tipo,
-          amount_cents: Math.round(valor * 100),
-          occurred_on: data,
-          description: descricao,
-        });
-      }
-
-      fecharModal();
-      await carregarDados();
-    } catch (error) {
-      console.error(error);
-      erro.textContent = error?.message || "Não foi possível salvar o lançamento.";
-      erro.hidden = false;
-    } finally {
-      if (botao) botao.disabled = false;
-    }
-  });
 }

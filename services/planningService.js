@@ -1,22 +1,30 @@
 import { exigirSupabase } from "../src/core/supabase/client.js";
-import { listarContas, rotuloTipoConta } from "./accountService.js";
-import { listarCategorias as listarCategoriasBase } from "./categoryService.js?v=20261007-category4";
+import { hojeISO } from "../js/modules/utils.js";
+import { listarContas, limparCacheContas, rotuloTipoConta } from "./accountService.js";
+import { listarCategorias as listarCategoriasBase } from "./categoryService.js";
 
 export async function listarCategoriasPlanejamento() {
   return listarCategoriasBase();
 }
 
-export async function listarCompromissos({ limite = 100 } = {}) {
+/**
+ * Lista compromissos pendentes separados em atrasados e próximos,
+ * usando data local ISO (sem desvio UTC).
+ */
+export async function listarCompromissos({ limite = 200 } = {}) {
   const client = exigirSupabase();
 
   const { error: materializeError } = await client.rpc("materialize_my_recurrences");
   if (materializeError) throw materializeError;
 
+  const hoje = hojeISO();
+
   const { data, error } = await client
     .from("commitments")
-    .select("id,account_id,category_id,kind,status,amount_cents,due_on,description,occurrence_on,recurrence_rule_id,created_at")
+    .select(
+      "id,account_id,category_id,kind,status,amount_cents,due_on,description,occurrence_on,recurrence_rule_id,created_at"
+    )
     .in("status", ["planned", "confirmed"])
-    .gte("due_on", new Date().toISOString().slice(0, 10))
     .order("due_on", { ascending: true })
     .order("created_at", { ascending: true })
     .limit(limite);
@@ -25,18 +33,24 @@ export async function listarCompromissos({ limite = 100 } = {}) {
 
   const [contas, categorias] = await Promise.all([
     listarContas(),
-    listarCategoriasPlanejamento(),
+    listarCategoriasBase({ incluirArquivadas: true }),
   ]);
 
-  const contasPorId = new Map(contas.map((conta) => [conta.id, conta]));
-  const categoriasPorId = new Map(categorias.map((categoria) => [categoria.id, categoria]));
+  const contasPorId = new Map(contas.map((c) => [c.id, c]));
+  const categoriasPorId = new Map(categorias.map((c) => [c.id, c]));
 
-  return (data || []).map((item) => ({
+  const todos = (data || []).map((item) => ({
     ...item,
     amount_cents: Number(item.amount_cents || 0),
     conta: contasPorId.get(item.account_id) || null,
     categoria: categoriasPorId.get(item.category_id) || null,
+    atrasado: Boolean(item.due_on && item.due_on < hoje),
   }));
+
+  const atrasados = todos.filter((item) => item.due_on < hoje);
+  const proximos = todos.filter((item) => item.due_on >= hoje);
+
+  return { atrasados, proximos, todos };
 }
 
 export async function listarRecorrencias() {
@@ -44,7 +58,9 @@ export async function listarRecorrencias() {
 
   const { data: rules, error: rulesError } = await client
     .from("recurrence_rules")
-    .select("id,frequency,interval_count,anchor_date,day_of_month,ends_on,max_occurrences,active,materialized_until,created_at")
+    .select(
+      "id,frequency,interval_count,anchor_date,day_of_month,ends_on,max_occurrences,active,materialized_until,created_at"
+    )
     .order("active", { ascending: false })
     .order("created_at", { ascending: false });
 
@@ -55,7 +71,9 @@ export async function listarRecorrencias() {
 
   const { data: commitments, error: commitmentsError } = await client
     .from("commitments")
-    .select("recurrence_rule_id,description,amount_cents,kind,account_id,category_id,status")
+    .select(
+      "recurrence_rule_id,description,amount_cents,kind,account_id,category_id,status,occurrence_on"
+    )
     .in("recurrence_rule_id", ids)
     .in("status", ["planned", "confirmed"])
     .order("occurrence_on", { ascending: true });
@@ -64,16 +82,18 @@ export async function listarRecorrencias() {
 
   const templates = new Map();
   for (const item of commitments || []) {
-    if (!templates.has(item.recurrence_rule_id)) templates.set(item.recurrence_rule_id, item);
+    if (!templates.has(item.recurrence_rule_id)) {
+      templates.set(item.recurrence_rule_id, item);
+    }
   }
 
   const [contas, categorias] = await Promise.all([
     listarContas(),
-    listarCategoriasPlanejamento(),
+    listarCategoriasBase({ incluirArquivadas: true }),
   ]);
 
-  const contasPorId = new Map(contas.map((conta) => [conta.id, conta]));
-  const categoriasPorId = new Map(categorias.map((categoria) => [categoria.id, categoria]));
+  const contasPorId = new Map(contas.map((c) => [c.id, c]));
+  const categoriasPorId = new Map(categorias.map((c) => [c.id, c]));
 
   return (rules || []).map((rule) => {
     const template = templates.get(rule.id);
@@ -89,6 +109,29 @@ export async function listarRecorrencias() {
         : null,
     };
   });
+}
+
+export async function criarCompromisso({
+  account_id = null,
+  category_id = null,
+  kind = "expense",
+  amount_cents,
+  due_on,
+  description,
+}) {
+  const client = exigirSupabase();
+
+  const { data, error } = await client.rpc("create_commitment", {
+    p_account_id: account_id || null,
+    p_category_id: category_id || null,
+    p_kind: kind,
+    p_amount_cents: Math.abs(Math.round(Number(amount_cents))),
+    p_due_on: due_on,
+    p_description: description,
+  });
+
+  if (error) throw error;
+  return data;
 }
 
 export async function atualizarCompromisso({
@@ -107,7 +150,7 @@ export async function atualizarCompromisso({
     p_account_id: account_id || null,
     p_category_id: category_id || null,
     p_kind: kind,
-    p_amount_cents: Math.abs(Number(amount_cents)),
+    p_amount_cents: Math.abs(Math.round(Number(amount_cents))),
     p_due_on: due_on,
     p_description: description,
   });
@@ -121,6 +164,63 @@ export async function excluirCompromisso(id) {
 
   const { data, error } = await client.rpc("delete_commitment", {
     p_id: id,
+  });
+
+  if (error) throw error;
+  return data;
+}
+
+export async function efetivarCompromisso({
+  commitment_id,
+  account_id = null,
+  amount_cents = null,
+  occurred_on = null,
+  description = null,
+  category_id = null,
+}) {
+  const client = exigirSupabase();
+
+  const { data, error } = await client.rpc("settle_commitment", {
+    p_commitment_id: commitment_id,
+    p_account_id: account_id || null,
+    p_amount_cents: amount_cents != null ? Math.abs(Math.round(Number(amount_cents))) : null,
+    p_occurred_on: occurred_on || null,
+    p_description: description || null,
+    p_category_id: category_id || null,
+  });
+
+  if (error) throw error;
+  limparCacheContas();
+  return data;
+}
+
+export async function criarRecorrencia({
+  account_id,
+  category_id = null,
+  kind = "expense",
+  amount_cents,
+  anchor_date,
+  description,
+  frequency,
+  interval_count = 1,
+  day_of_month = null,
+  ends_on = null,
+  max_occurrences = null,
+}) {
+  const client = exigirSupabase();
+
+  const { data, error } = await client.rpc("create_recurring_commitment", {
+    p_account_id: account_id || null,
+    p_category_id: category_id || null,
+    p_kind: kind,
+    p_amount_cents: Math.abs(Math.round(Number(amount_cents))),
+    p_anchor_date: anchor_date,
+    p_description: description,
+    p_frequency: frequency,
+    p_interval_count: Number(interval_count || 1),
+    p_day_of_month: day_of_month ? Number(day_of_month) : null,
+    p_ends_on: ends_on || null,
+    p_max_occurrences: max_occurrences ? Number(max_occurrences) : null,
   });
 
   if (error) throw error;
@@ -148,63 +248,7 @@ export async function atualizarRecorrencia({
     p_account_id: account_id || null,
     p_category_id: category_id || null,
     p_kind: kind,
-    p_amount_cents: Math.abs(Number(amount_cents)),
-    p_anchor_date: anchor_date,
-    p_description: description,
-    p_frequency: frequency,
-    p_interval_count: Number(interval_count || 1),
-    p_day_of_month: day_of_month ? Number(day_of_month) : null,
-    p_ends_on: ends_on || null,
-    p_max_occurrences: max_occurrences ? Number(max_occurrences) : null,
-  });
-
-  if (error) throw error;
-  return data;
-}
-
-export async function criarCompromisso({
-  account_id = null,
-  category_id = null,
-  kind = "expense",
-  amount_cents,
-  due_on,
-  description,
-}) {
-  const client = exigirSupabase();
-
-  const { data, error } = await client.rpc("create_commitment", {
-    p_account_id: account_id || null,
-    p_category_id: category_id || null,
-    p_kind: kind,
-    p_amount_cents: Math.abs(Number(amount_cents)),
-    p_due_on: due_on,
-    p_description: description,
-  });
-
-  if (error) throw error;
-  return data;
-}
-
-export async function criarRecorrencia({
-  account_id,
-  category_id = null,
-  kind = "expense",
-  amount_cents,
-  anchor_date,
-  description,
-  frequency,
-  interval_count = 1,
-  day_of_month = null,
-  ends_on = null,
-  max_occurrences = null,
-}) {
-  const client = exigirSupabase();
-
-  const { data, error } = await client.rpc("create_recurring_commitment", {
-    p_account_id: account_id || null,
-    p_category_id: category_id || null,
-    p_kind: kind,
-    p_amount_cents: Math.abs(Number(amount_cents)),
+    p_amount_cents: Math.abs(Math.round(Number(amount_cents))),
     p_anchor_date: anchor_date,
     p_description: description,
     p_frequency: frequency,

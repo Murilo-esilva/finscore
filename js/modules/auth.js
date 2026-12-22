@@ -1,13 +1,8 @@
 /**
  * modules/auth.js
  * ---------------------------------------------------------
- * Controlador da tela de autenticação (index.html). Liga os
- * formulários de login/cadastro ao authService, trata erros
- * e redireciona para o dashboard após sucesso.
- *
- * Também expõe `exigirAutenticacao()`, usada no topo de todas
- * as páginas internas (pages/*.html) para bloquear o acesso
- * de quem não está logado.
+ * Controlador da tela de autenticação (index.html) e guarda
+ * de rotas das páginas internas.
  * ---------------------------------------------------------
  */
 import {
@@ -23,10 +18,7 @@ import { qs } from "./utils.js";
 
 /**
  * Protege páginas internas: redireciona para o login se não
- * houver usuário autenticado. Chame no topo do script de cada
- * página em /pages, e use o callback para popular a UI com o
- * usuário já carregado.
- * @param {(user: object) => void} aoAutenticar
+ * houver usuário autenticado.
  */
 export function exigirAutenticacao(aoAutenticar) {
   observarAuth((user) => {
@@ -39,11 +31,9 @@ export function exigirAutenticacao(aoAutenticar) {
 }
 
 /**
- * Inicializa a página de login/cadastro (index.html). Deve ser
- * chamada apenas nessa página.
+ * Inicializa a página de login/cadastro (index.html).
  */
 export function inicializarPaginaDeLogin() {
-  // Se já existir uma sessão ativa, pula direto para o dashboard.
   observarAuth((user) => {
     if (user) window.location.href = "pages/dashboard.html";
   });
@@ -52,22 +42,54 @@ export function inicializarPaginaDeLogin() {
 
   const form = qs("#fs-auth-form");
   const nomeWrapper = qs("#fs-campo-nome");
+  const nomeInput = qs("#fs-input-nome");
   const tituloForm = qs("#fs-auth-titulo");
   const subtituloForm = qs("#fs-auth-subtitulo");
   const botaoSubmit = qs("#fs-auth-submit");
   const linkAlternar = qs("#fs-auth-alternar");
   const linkEsqueciSenha = qs("#fs-esqueci-senha");
+  const erroBox = qs("#fs-auth-erro");
+  const sucessoBox = qs("#fs-auth-sucesso");
+
+  function limparAvisos() {
+    if (erroBox) {
+      erroBox.hidden = true;
+      erroBox.textContent = "";
+    }
+    if (sucessoBox) {
+      sucessoBox.hidden = true;
+      sucessoBox.textContent = "";
+    }
+  }
+
+  function mostrarErro(msg) {
+    if (erroBox) {
+      erroBox.textContent = msg;
+      erroBox.hidden = false;
+    } else {
+      showToast(msg, "error");
+    }
+  }
 
   function atualizarModo() {
-    nomeWrapper.style.display = modoCadastro ? "block" : "none";
-    tituloForm.textContent = modoCadastro ? "Crie sua conta" : "Bem-vindo de volta";
-    subtituloForm.textContent = modoCadastro
-      ? "Comece a construir seu Score Financeiro."
-      : "Acesse seu painel de controle financeiro.";
-    botaoSubmit.textContent = modoCadastro ? "Criar conta" : "Entrar";
-    linkAlternar.textContent = modoCadastro
-      ? "Já tem uma conta? Entrar"
-      : "Ainda não tem conta? Cadastre-se";
+    limparAvisos();
+    if (nomeWrapper) nomeWrapper.style.display = modoCadastro ? "block" : "none";
+    if (nomeInput) nomeInput.required = modoCadastro;
+    if (tituloForm) tituloForm.textContent = modoCadastro ? "Crie sua conta" : "Bem-vindo de volta";
+    if (subtituloForm) {
+      subtituloForm.textContent = modoCadastro
+        ? "Comece a acompanhar seu caixa e seu FinScore."
+        : "Acesse seu painel de controle financeiro.";
+    }
+    if (botaoSubmit) botaoSubmit.textContent = modoCadastro ? "Criar conta" : "Entrar";
+    if (linkAlternar) {
+      linkAlternar.textContent = modoCadastro
+        ? "Já tem uma conta? Entrar"
+        : "Ainda não tem conta? Cadastre-se";
+    }
+    if (linkEsqueciSenha) {
+      linkEsqueciSenha.style.display = modoCadastro ? "none" : "inline";
+    }
   }
 
   linkAlternar?.addEventListener("click", (e) => {
@@ -78,41 +100,65 @@ export function inicializarPaginaDeLogin() {
 
   linkEsqueciSenha?.addEventListener("click", async (e) => {
     e.preventDefault();
+    limparAvisos();
     const email = qs("#fs-input-email")?.value?.trim();
     if (!email) {
-      showToast("Digite seu e-mail para receber o link de redefinição.", "warning");
+      mostrarErro("Digite seu e-mail para receber o link de redefinição.");
+      qs("#fs-input-email")?.focus();
       return;
     }
     try {
       await comLoader(enviarResetSenha(email));
-      showToast("Enviamos um link de redefinição para seu e-mail.", "success");
+      if (sucessoBox) {
+        sucessoBox.textContent = "Enviamos um link de redefinição para seu e-mail.";
+        sucessoBox.hidden = false;
+      }
+      showToast("Link de redefinição enviado!", "success");
     } catch (err) {
-      showToast(mensagemDeErroAuth(err), "error");
+      mostrarErro(mensagemDeErroAuth(err));
     }
   });
 
-form?.addEventListener("submit", async (e) => {
-  e.preventDefault();
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    limparAvisos();
 
-  const nome = qs("#fs-input-nome")?.value?.trim();
-  const email = qs("#fs-input-email")?.value?.trim();
-  const senha = qs("#fs-input-senha")?.value;
+    const nome = nomeInput?.value?.trim() || "";
+    const email = qs("#fs-input-email")?.value?.trim() || "";
+    const senha = qs("#fs-input-senha")?.value || "";
 
-  try {
-    if (modoCadastro) {
-      await comLoader(cadastrarComEmailSenha(nome, email, senha));
-      showToast("Conta criada com sucesso!", "success");
-    } else {
-      await comLoader(loginComEmailSenha(email, senha));
+    if (modoCadastro && !nome) {
+      mostrarErro("Informe seu nome para criar a conta.");
+      return;
     }
 
-    window.location.href = "pages/dashboard.html";
-  } catch (err) {
-    showToast(mensagemDeErroAuth(err), "error");
-  }
-});
+    if (botaoSubmit) botaoSubmit.disabled = true;
 
-// Inicializa o modo da tela
-atualizarModo();
+    try {
+      if (modoCadastro) {
+        const { session } = await comLoader(cadastrarComEmailSenha(nome, email, senha));
+        if (!session) {
+          if (sucessoBox) {
+            sucessoBox.textContent = "Conta criada! Verifique seu e-mail para confirmar o acesso antes de entrar.";
+            sucessoBox.hidden = false;
+          }
+          showToast("Confirme seu e-mail para continuar.", "info");
+          modoCadastro = false;
+          atualizarModo();
+          return;
+        }
+        showToast("Conta criada com sucesso!", "success");
+      } else {
+        await comLoader(loginComEmailSenha(email, senha));
+      }
 
+      window.location.href = "pages/dashboard.html";
+    } catch (err) {
+      mostrarErro(mensagemDeErroAuth(err));
+    } finally {
+      if (botaoSubmit) botaoSubmit.disabled = false;
+    }
+  });
+
+  atualizarModo();
 }
