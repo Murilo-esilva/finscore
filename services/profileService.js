@@ -10,7 +10,7 @@ export async function obterPerfil(user = null) {
 
   const row = Array.isArray(data) ? data[0] : data;
   return {
-    user_id: row?.user_id || user?.id || null,
+    user_id: row?.id || row?.user_id || user?.id || null,
     display_name: row?.display_name || fallbackNome,
     monthly_income_cents: Number(row?.monthly_income_cents ?? 0),
     monthly_budget_cents: Number(row?.monthly_budget_cents ?? 0),

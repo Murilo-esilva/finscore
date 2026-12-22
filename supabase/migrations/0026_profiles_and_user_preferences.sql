@@ -4,7 +4,7 @@
 
 -- 1. Tabela public.profiles
 create table if not exists public.profiles (
-  user_id uuid primary key references auth.users(id) on delete cascade,
+  id uuid primary key references auth.users(id) on delete cascade,
   display_name text,
   monthly_income_cents bigint not null default 0,
   monthly_budget_cents bigint not null default 0,
@@ -31,22 +31,22 @@ create policy profiles_select_own
   on public.profiles
   for select
   to authenticated
-  using (user_id = auth.uid());
+  using (id = auth.uid());
 
 drop policy if exists profiles_insert_own on public.profiles;
 create policy profiles_insert_own
   on public.profiles
   for insert
   to authenticated
-  with check (user_id = auth.uid());
+  with check (id = auth.uid());
 
 drop policy if exists profiles_update_own on public.profiles;
 create policy profiles_update_own
   on public.profiles
   for update
   to authenticated
-  using (user_id = auth.uid())
-  with check (user_id = auth.uid());
+  using (id = auth.uid())
+  with check (id = auth.uid());
 
 grant select, insert, update on public.profiles to authenticated;
 
@@ -229,20 +229,20 @@ begin
   select *
     into v_profile
     from public.profiles p
-   where p.user_id = v_user_id;
+   where p.id = v_user_id;
 
   if found then
     return v_profile;
   end if;
 
-  insert into public.profiles (user_id)
+  insert into public.profiles (id)
   values (v_user_id)
-  on conflict (user_id) do nothing;
+  on conflict (id) do nothing;
 
   select *
     into v_profile
     from public.profiles p
-   where p.user_id = v_user_id;
+   where p.id = v_user_id;
 
   return v_profile;
 end;
@@ -291,7 +291,7 @@ begin
   end if;
 
   insert into public.profiles (
-    user_id,
+    id,
     display_name,
     monthly_income_cents,
     monthly_budget_cents,
@@ -308,7 +308,7 @@ begin
     now(),
     now()
   )
-  on conflict (user_id) do update
+  on conflict (id) do update
      set display_name = excluded.display_name,
          monthly_income_cents = excluded.monthly_income_cents,
          monthly_budget_cents = excluded.monthly_budget_cents,
