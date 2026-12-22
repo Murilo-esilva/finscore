@@ -20,6 +20,7 @@ const BUSCA_TTL = 15000;
 const ACOES_RAPIDAS = [
   { grupo: "Ações rápidas", titulo: "Novo lançamento (Despesa / Receita)", icone: "plus-circle", acao: () => abrirLancamentoRapido({ tipo: "expense" }) },
   { grupo: "Ações rápidas", titulo: "Nova transferência entre contas", icone: "arrow-left-right", acao: () => abrirLancamentoRapido({ tipo: "transfer" }) },
+  { grupo: "Ações rápidas", titulo: "Importar extrato (PDF Nubank / Sicoob)", icone: "file-up", href: "import.html" },
   { grupo: "Ações rápidas", titulo: "Nova conta", icone: "landmark", href: "accounts.html?novo=1" },
 ];
 
@@ -27,6 +28,7 @@ const PAGINAS = [
   { grupo: "Navegação", titulo: "Dashboard", icone: "layout-dashboard", href: "dashboard.html" },
   { grupo: "Navegação", titulo: "Contas", icone: "landmark", href: "accounts.html" },
   { grupo: "Navegação", titulo: "Lançamentos", icone: "arrow-left-right", href: "expenses.html" },
+  { grupo: "Navegação", titulo: "Importar extrato", icone: "file-up", href: "import.html" },
   { grupo: "Navegação", titulo: "Planejamento", icone: "calendar-range", href: "planning.html" },
   { grupo: "Navegação", titulo: "Relatórios", icone: "bar-chart-3", href: "reports.html" },
   { grupo: "Navegação", titulo: "Categorias", icone: "tags", href: "categories.html" },

@@ -10,6 +10,7 @@ const ITENS_PRINCIPAIS = [
   { pagina: "dashboard", rotulo: "Dashboard", icone: "layout-dashboard", href: "dashboard.html" },
   { pagina: "accounts", rotulo: "Contas", icone: "landmark", href: "accounts.html" },
   { pagina: "expenses", rotulo: "Lançamentos", icone: "arrow-left-right", href: "expenses.html" },
+  { pagina: "import", rotulo: "Importar extrato", icone: "file-up", href: "import.html" },
   { pagina: "planning", rotulo: "Planejamento", icone: "calendar-range", href: "planning.html" },
   { pagina: "reports", rotulo: "Relatórios", icone: "bar-chart-3", href: "reports.html" },
 ];
