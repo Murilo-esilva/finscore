@@ -49,15 +49,42 @@ export function normalizarTexto(texto = "") {
  * @returns {'nubank'|'sicoob'|null}
  */
 export function detectarBanco(texto = "") {
-  const upper = String(texto || "").toUpperCase();
-  if (upper.includes("SISBR") || upper.includes("SICOOB")) return "sicoob";
+  const full = String(texto || "");
+  const upper = full.toUpperCase();
+  const cabecalho = upper.slice(0, 1200);
+
+  // Sinais estruturais exclusivos do Sicoob (SISBR)
+  if (
+    cabecalho.includes("SISTEMA DE COOPERATIVAS DE CRÉDITO DO BRASIL") ||
+    cabecalho.includes("PLATAFORMA DE SERVIÇOS FINANCEIROS DO SICOOB") ||
+    cabecalho.includes("SISBR") ||
+    (cabecalho.includes("EXTRATO CONTA CORRENTE") && upper.includes("HISTÓRICO DE MOVIMENTAÇÃO"))
+  ) {
+    return "sicoob";
+  }
+
+  // Sinais estruturais exclusivos do Nubank
+  if (
+    upper.includes("NUBANK.COM.BR/CONTATOS#OUVIDORIA") ||
+    upper.includes("NU PAGAMENTOS S.A.") ||
+    upper.includes("NU FINANCEIRA S.A.") ||
+    /MOVIMENTAÇÕES[\s\S]{0,160}\d{2}\s+(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\s+\d{4}\s+TOTAL DE (ENTRADAS|SAÍDAS)/i.test(
+      full
+    )
+  ) {
+    return "nubank";
+  }
+
+  // Fallbacks mais amplos (caso seja layout parcial)
+  if (upper.includes("HISTÓRICO DE MOVIMENTAÇÃO") && upper.includes("SALDO DO DIA")) {
+    return "sicoob";
+  }
   if (upper.includes("NUBANK") || upper.includes("NU PAGAMENTOS") || upper.includes("NU FINANCEIRA")) {
     return "nubank";
   }
-  if (/MOVIMENTAÇÕES[\s\S]{0,120}\d{2}\s+(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ)\s+\d{4}/i.test(texto)) {
-    return "nubank";
+  if (upper.includes("SICOOB")) {
+    return "sicoob";
   }
-  if (/HISTÓRICO DE MOVIMENTAÇÃO/.test(upper)) return "sicoob";
   return null;
 }
 
@@ -107,6 +134,17 @@ export function parseNubankLinhas(linhas) {
     bufferDesc = [];
   };
 
+  let contaNubank = "";
+  for (const raw of linhas) {
+    const l = raw.trim();
+    if (/^Movimentações$/i.test(l)) break;
+    if (!titular && l && !/extrato|valores|movimenta|saldo|cnpj/i.test(l)) {
+      titular = l;
+    } else if (!contaNubank && /^\d{6,}-\d$/.test(l)) {
+      contaNubank = l;
+    }
+  }
+
   const isRodapeOuCabecalho = (linha) => {
     return (
       !linha ||
@@ -123,21 +161,11 @@ export function parseNubankLinhas(linhas) {
       /^Investimento$/i.test(linha) ||
       /^Pagamento$/i.test(linha) ||
       /^CNPJ:/i.test(linha) ||
-      /^•••\.\d{3}\.\d{3}-••/.test(linha) ||
+      /^CPF Agência Conta$/i.test(linha) ||
       /^a \d{2} DE [A-ZÇ]+ DE \d{4}/i.test(linha) ||
-      /^\d{6,}-\d$/.test(linha) ||
-      /^CPF Agência Conta$/i.test(linha)
+      (Boolean(contaNubank) && linha === contaNubank && bufferDesc.length === 0)
     );
   };
-
-  // Detecta titular na primeira linha não vazia se parecer nome
-  for (const raw of linhas) {
-    const l = raw.trim();
-    if (l) {
-      if (!/extrato|valores|movimenta|saldo|cnpj/i.test(l)) titular = l;
-      break;
-    }
-  }
 
   for (let i = 0; i < linhas.length; i += 1) {
     const linha = String(linhas[i] || "").trim();
@@ -153,6 +181,10 @@ export function parseNubankLinhas(linhas) {
     // Cabeçalho de página repetido
     if (titular && linha === titular) {
       limparBuffer();
+      continue;
+    }
+    // Linha de CPF/Agência repetida logo após o nome do titular no topo da página
+    if (bufferDesc.length === 0 && /^•••\.\d{3}\.\d{3}-••/.test(linha)) {
       continue;
     }
     if (isRodapeOuCabecalho(linha)) {
