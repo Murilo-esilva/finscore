@@ -20,6 +20,7 @@ export function calcularResumoLiquido(transacoes = []) {
     if (
       item.kind === "opening_balance" ||
       item.kind === "transfer" ||
+      item.kind === "adjustment" ||
       item.transfer_id
     ) {
       continue;

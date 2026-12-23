@@ -87,7 +87,12 @@ export async function obterDadosRelatorio({
   const receitasCatMap = new Map();
 
   for (const t of transacoesPeriodo) {
-    if (t.kind === "opening_balance" || t.kind === "transfer" || t.transfer_id) continue;
+    if (
+      t.kind === "opening_balance" ||
+      t.kind === "transfer" ||
+      t.kind === "adjustment" ||
+      t.transfer_id
+    ) continue;
     const catId = t.category_id || "__sem_categoria__";
     const catNome = t.categoria?.name || "Sem categoria";
     const isEssencial = Boolean(t.categoria?.is_essential);
@@ -135,7 +140,12 @@ export async function obterDadosRelatorio({
   const evolucaoMap = new Map(evolucao.map((m) => [m.chave, m]));
 
   for (const t of todasTransacoes) {
-    if (t.kind === "opening_balance" || t.kind === "transfer" || t.transfer_id) continue;
+    if (
+      t.kind === "opening_balance" ||
+      t.kind === "transfer" ||
+      t.kind === "adjustment" ||
+      t.transfer_id
+    ) continue;
     const itemMes = evolucaoMap.get(mesChave(t.occurred_on));
     if (!itemMes) continue;
 

@@ -103,6 +103,24 @@ export async function atualizarConta({
   return data;
 }
 
+export async function ajustarSaldoConta({
+  id,
+  target_balance_cents,
+  reason = "Ajuste manual de saldo",
+}) {
+  const client = exigirSupabase();
+
+  const { data, error } = await client.rpc("adjust_account_balance", {
+    p_account_id: id,
+    p_target_balance_cents: Math.round(Number(target_balance_cents) || 0),
+    p_reason: String(reason || "Ajuste manual de saldo").trim() || "Ajuste manual de saldo",
+  });
+
+  if (error) throw error;
+  limparCacheContas();
+  return data;
+}
+
 export async function excluirConta(id) {
   const client = exigirSupabase();
 

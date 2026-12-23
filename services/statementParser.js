@@ -430,12 +430,17 @@ export function parseSicoobLinhas(linhas) {
   const transactions = entradas.map((e) => {
     const description = formatarDescricaoSicoob(e.hist, e.detalhes);
     const isReversalHint = /^EST\./i.test(e.hist) || /estorno/i.test(e.hist);
-    const detailsText = normalizarTexto(e.detalhes.join(" "));
+    const detailsJoined = e.detalhes.join(" ");
+    const detailsText = normalizarTexto(detailsJoined);
+    const favMatch = detailsJoined.match(/FAV\.:\s*([^\n]+)/i);
+    const favOutroTitular = Boolean(
+      favMatch && titularNorm && !normalizarTexto(favMatch[1]).includes(titularNorm)
+    );
     const isSelfTransferHint = Boolean(
       titularNorm &&
         /pix/i.test(e.hist) &&
         detailsText.includes(titularNorm) &&
-        !/fav\.:\s*(?!murilo)/i.test(e.detalhes.join(" ")) &&
+        !favOutroTitular &&
         (/if-msm/i.test(e.hist) || /rec\.outra if mt/i.test(e.hist))
     );
     return {
@@ -443,7 +448,7 @@ export function parseSicoobLinhas(linhas) {
       type: e.type,
       amountCents: e.amountCents,
       description,
-      rawDescription: `${e.hist} ${e.detalhes.join(" ")}`.trim(),
+      rawDescription: `${e.hist} ${detailsJoined}`.trim(),
       isReversalHint,
       isSelfTransferHint,
     };

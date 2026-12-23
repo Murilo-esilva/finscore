@@ -229,9 +229,10 @@ function renderizarHistorico(lancamentos) {
   const infoItem = (item) => {
     const isTransfer = item.kind === "transfer" || Boolean(item.transfer_id);
     const isReversal = item.kind === "reversal";
+    const isAdjustment = item.kind === "adjustment";
     const credito = item.direction === "credit";
     const sinal = credito ? "+" : "-";
-    const cor = isTransfer
+    const cor = isTransfer || isAdjustment
       ? "var(--fs-indigo)"
       : isReversal
       ? "var(--fs-text-muted)"
@@ -240,6 +241,8 @@ function renderizarHistorico(lancamentos) {
       : "var(--fs-rose)";
     const badge = isTransfer
       ? `<span class="fs-badge fs-badge-indigo">Transferência</span>`
+      : isAdjustment
+      ? `<span class="fs-badge fs-badge-neutral">Ajuste de saldo</span>`
       : isReversal
       ? `<span class="fs-badge fs-badge-neutral">Estorno</span>`
       : item.ja_revertido
@@ -248,12 +251,12 @@ function renderizarHistorico(lancamentos) {
       ? `<span class="fs-badge fs-badge-teal">Receita</span>`
       : `<span class="fs-badge fs-badge-rose">Despesa</span>`;
 
-    const editavel = !isTransfer && !isReversal && item.kind !== "opening_balance" && !item.ja_revertido;
+    const editavel = !isTransfer && !isReversal && !isAdjustment && item.kind !== "opening_balance" && !item.ja_revertido;
     const reversivel = !isReversal && item.kind !== "opening_balance" && !item.ja_revertido;
     const conta = item.conta?.name || "Conta arquivada";
-    const categoria = isTransfer ? "Entre contas" : item.categoria?.name || "Sem categoria";
+    const categoria = isTransfer ? "Entre contas" : isAdjustment ? "Conciliação manual" : item.categoria?.name || "Sem categoria";
 
-    return { isTransfer, isReversal, credito, sinal, cor, badge, editavel, reversivel, conta, categoria };
+    return { isTransfer, isReversal, isAdjustment, credito, sinal, cor, badge, editavel, reversivel, conta, categoria };
   };
 
   // Tabela desktop

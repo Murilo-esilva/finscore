@@ -111,7 +111,7 @@ function renderizarTabela() {
       const badges = [
         item.duplicate ? `<span class="fs-badge fs-badge-amber">Possível duplicado</span>` : "",
         item.isReversalHint ? `<span class="fs-badge fs-badge-neutral">Estorno</span>` : "",
-        item.isSelfTransferHint ? `<span class="fs-badge fs-badge-indigo">Mesma titularidade</span>` : "",
+        item.isSelfTransferHint ? `<span class="fs-badge fs-badge-indigo">Entre suas contas</span>` : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -192,7 +192,7 @@ function mostrarPreview(extrato) {
 
   itensPreview = extrato.transactions.map((t) => ({
     ...t,
-    selected: !t.isSelfTransferHint,
+    selected: true,
     duplicate: false,
     categoryId: sugerirCategoriaId(t, categoriasDisponiveis),
   }));

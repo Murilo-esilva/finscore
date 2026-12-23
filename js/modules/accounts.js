@@ -2,16 +2,17 @@ import {
   listarContas,
   criarConta,
   atualizarConta,
+  ajustarSaldoConta,
   excluirConta,
   formatarSaldo,
   rotuloTipoConta,
   iconeTipoConta,
 } from "../../services/accountService.js";
 import { abrirLancamentoRapido } from "../../components/quickEntryModal.js";
-import { confirmar } from "../../components/modal.js";
+import { abrirModal, confirmar } from "../../components/modal.js";
 import { showToast } from "../../components/toast.js";
 import { skeletonLinhas } from "../../components/loader.js";
-import { esc, hojeISO, corParaBgSuave, traduzirErroSupabase } from "./utils.js";
+import { esc, hojeISO, corParaBgSuave, parseCentavosInput, traduzirErroSupabase } from "./utils.js";
 
 let contasDisponiveis = [];
 let listenerDataRegistrado = false;
@@ -78,6 +79,115 @@ function fecharModalConta(event) {
   modal.hidden = true;
   form?.reset();
   if (erro) erro.hidden = true;
+}
+
+function abrirModalAjustarSaldo(conta) {
+  const saldoAtualCents = Number(conta.balance_cents || 0);
+  const valorInicial = (saldoAtualCents / 100).toFixed(2);
+
+  const { fechar, elemento } = abrirModal({
+    titulo: `Ajustar saldo — ${conta.name}`,
+    subtitulo: "Informe o saldo real que aparece no aplicativo do seu banco.",
+    maxWidth: "460px",
+    conteudoHTML: `
+      <form id="fs-adjust-form" style="display:flex;flex-direction:column;gap:14px;">
+        <div id="fs-adjust-erro" class="fs-alert-error" hidden role="alert"></div>
+
+        <div style="padding:12px 14px;border-radius:var(--fs-radius-sm);background:var(--fs-surface-2);display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.78rem;color:var(--fs-text-muted);">Saldo atual no FinScore</span>
+          <strong class="fs-mono" style="font-size:0.95rem;">${formatarSaldo(saldoAtualCents)}</strong>
+        </div>
+
+        <label>
+          <span class="fs-label">Novo saldo real (R$)</span>
+          <input id="fs-adjust-valor" class="fs-input fs-mono" type="number" step="0.01" inputmode="decimal" value="${esc(valorInicial)}" required />
+          <small style="display:block;font-size:0.7rem;color:var(--fs-text-muted);margin-top:4px;">Use valor negativo se a conta estiver no cheque especial (ex.: -84.26).</small>
+        </label>
+
+        <div id="fs-adjust-diff-box" style="padding:10px 14px;border-radius:var(--fs-radius-sm);border:1px solid var(--fs-border);display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.78rem;color:var(--fs-text-muted);">Ajuste que será lançado</span>
+          <strong id="fs-adjust-diff" class="fs-mono" style="font-size:0.9rem;">R$ 0,00</strong>
+        </div>
+
+        <label>
+          <span class="fs-label">Motivo (opcional)</span>
+          <input id="fs-adjust-motivo" class="fs-input" type="text" maxlength="120" placeholder="Ex.: Conciliação com extrato do banco" />
+        </label>
+
+        <p style="font-size:0.72rem;color:var(--fs-text-muted);line-height:1.45;">
+          Um lançamento de <strong>Ajuste de saldo</strong> será criado com a diferença exata, sem distorcer seus gráficos de receitas e despesas.
+        </p>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px;">
+          <button type="button" data-adjust-cancel class="fs-btn fs-btn-secondary">Cancelar</button>
+          <button id="fs-adjust-submit" type="submit" class="fs-btn fs-btn-primary">Salvar novo saldo</button>
+        </div>
+      </form>
+    `,
+  });
+
+  const q = (s) => elemento.querySelector(s);
+  const inputValor = q("#fs-adjust-valor");
+  const diffEl = q("#fs-adjust-diff");
+
+  const atualizarDiff = () => {
+    const novoCents = parseCentavosInput(inputValor.value);
+    const diff = novoCents - saldoAtualCents;
+    if (diff === 0) {
+      diffEl.textContent = "Sem diferença";
+      diffEl.style.color = "var(--fs-text-muted)";
+    } else if (diff > 0) {
+      diffEl.textContent = `+ ${formatarSaldo(diff)}`;
+      diffEl.style.color = "var(--fs-teal)";
+    } else {
+      diffEl.textContent = `- ${formatarSaldo(Math.abs(diff))}`;
+      diffEl.style.color = "var(--fs-rose)";
+    }
+  };
+
+  inputValor.addEventListener("input", atualizarDiff);
+  atualizarDiff();
+
+  q("[data-adjust-cancel]")?.addEventListener("click", () => fechar());
+
+  q("#fs-adjust-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const erroEl = q("#fs-adjust-erro");
+    const submitBtn = q("#fs-adjust-submit");
+    erroEl.hidden = true;
+    submitBtn.disabled = true;
+
+    try {
+      const novoCents = parseCentavosInput(inputValor.value);
+      const motivo = q("#fs-adjust-motivo").value.trim() || "Ajuste manual de saldo";
+
+      const res = await ajustarSaldoConta({
+        id: conta.id,
+        target_balance_cents: novoCents,
+        reason: motivo,
+      });
+
+      if (res?.adjusted === false) {
+        showToast("O saldo já está igual ao valor informado.", "info");
+      } else {
+        showToast(`Saldo ajustado para ${formatarSaldo(novoCents)}!`, "success");
+      }
+
+      fechar();
+      await carregarContas();
+      window.dispatchEvent(new CustomEvent("finscore:data-changed", { detail: { source: "accounts-adjust" } }));
+    } catch (error) {
+      erroEl.textContent = traduzirErroSupabase(error, "Não foi possível ajustar o saldo da conta.");
+      erroEl.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  requestAnimationFrame(() => {
+    inputValor.focus();
+    inputValor.select();
+  });
 }
 
 function aplicarRegraTipoConta() {
@@ -149,7 +259,11 @@ function renderizarContas(contas) {
               <strong class="fs-mono" style="font-size:1.02rem;color:${Number(conta.balance_cents) < 0 ? "var(--fs-rose)" : "var(--fs-text)"};">${formatarSaldo(conta.balance_cents)}</strong>
               <p style="font-size:0.7rem;color:var(--fs-text-muted);margin-top:2px;">Saldo atual</p>
             </div>
-            <div style="display:flex;gap:6px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-ajustar-saldo" data-id="${esc(conta.id)}" title="Ajustar saldo manualmente" aria-label="Ajustar saldo">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Ajustar saldo</span>
+              </button>
               <button type="button" class="fs-btn fs-btn-secondary fs-btn-sm fs-btn-transferir-conta" data-id="${esc(conta.id)}" title="Transferir a partir desta conta" aria-label="Transferir">
                 <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
                 <span class="hidden sm:inline">Transferir</span>
@@ -165,6 +279,13 @@ function renderizarContas(contas) {
         </article>`;
     })
     .join("");
+
+  lista.querySelectorAll(".fs-btn-ajustar-saldo").forEach((button) => {
+    button.addEventListener("click", () => {
+      const conta = contasDisponiveis.find((item) => String(item.id) === String(button.dataset.id));
+      if (conta) abrirModalAjustarSaldo(conta);
+    });
+  });
 
   lista.querySelectorAll(".fs-btn-transferir-conta").forEach((button) => {
     button.addEventListener("click", () => {

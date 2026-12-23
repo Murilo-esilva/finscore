@@ -62,7 +62,11 @@ export async function obterResumoDashboard() {
   }));
 
   const realizadosSemAbertura = todasTransacoes.filter(
-    (item) => item.kind !== "opening_balance" && item.kind !== "transfer" && !item.transfer_id
+    (item) =>
+      item.kind !== "opening_balance" &&
+      item.kind !== "transfer" &&
+      item.kind !== "adjustment" &&
+      !item.transfer_id
   );
 
   const realizadosDoMes = realizadosSemAbertura.filter(
