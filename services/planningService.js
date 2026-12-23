@@ -2,6 +2,10 @@ import { exigirSupabase } from "../src/core/supabase/client.js";
 import { hojeISO } from "../js/modules/utils.js";
 import { listarContas, limparCacheContas, rotuloTipoConta } from "./accountService.js";
 import { listarCategorias as listarCategoriasBase } from "./categoryService.js";
+import {
+  garantirRecorrenciasMaterializadas,
+  invalidarMaterializacao,
+} from "./recurrenceSync.js";
 
 export async function listarCategoriasPlanejamento() {
   return listarCategoriasBase();
@@ -14,8 +18,7 @@ export async function listarCategoriasPlanejamento() {
 export async function listarCompromissos({ limite = 200 } = {}) {
   const client = exigirSupabase();
 
-  const { error: materializeError } = await client.rpc("materialize_my_recurrences");
-  if (materializeError) throw materializeError;
+  await garantirRecorrenciasMaterializadas();
 
   const hoje = hojeISO();
 
@@ -224,6 +227,7 @@ export async function criarRecorrencia({
   });
 
   if (error) throw error;
+  invalidarMaterializacao();
   return data;
 }
 
@@ -259,6 +263,7 @@ export async function atualizarRecorrencia({
   });
 
   if (error) throw error;
+  invalidarMaterializacao();
   return data;
 }
 
@@ -270,6 +275,7 @@ export async function encerrarRecorrencia(id) {
   });
 
   if (error) throw error;
+  invalidarMaterializacao();
   return data;
 }
 

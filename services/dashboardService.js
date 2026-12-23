@@ -3,6 +3,7 @@ import { hojeISO, adicionarDiasISO } from "../js/modules/utils.js";
 import { listarContas, formatarSaldo } from "./accountService.js";
 import { listarCategorias } from "./categoryService.js";
 import { calcularResumoLiquido } from "./expenseService.js";
+import { garantirRecorrenciasMaterializadas } from "./recurrenceSync.js";
 
 function inicioDoMesISO(data = new Date()) {
   return `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, "0")}-01`;
@@ -20,8 +21,7 @@ function fimDoMesISO(data = new Date()) {
 export async function obterResumoDashboard() {
   const client = exigirSupabase();
 
-  const { error: materializeError } = await client.rpc("materialize_my_recurrences");
-  if (materializeError) throw materializeError;
+  await garantirRecorrenciasMaterializadas();
 
   const hoje = new Date();
   const hojeStr = hojeISO();
@@ -37,6 +37,7 @@ export async function obterResumoDashboard() {
       .select(
         "id,account_id,category_id,kind,direction,amount_cents,occurred_on,budget_on,description,transfer_id,original_transaction_id,metadata"
       )
+      .gte("occurred_on", inicioMesStr)
       .lte("occurred_on", hojeStr)
       .order("occurred_on", { ascending: true }),
     client
@@ -72,6 +73,16 @@ export async function obterResumoDashboard() {
   const realizadosDoMes = realizadosSemAbertura.filter(
     (item) => item.occurred_on >= inicioMesStr && item.occurred_on <= fimMesStr
   );
+
+  let temLancamentos = realizadosSemAbertura.length > 0;
+  if (!temLancamentos) {
+    const { count } = await client
+      .from("transactions")
+      .select("id", { count: "exact", head: true })
+      .not("kind", "in", "(opening_balance,transfer,adjustment)")
+      .limit(1);
+    temLancamentos = Number(count || 0) > 0;
+  }
 
   const resumoMes = calcularResumoLiquido(realizadosDoMes);
   const receitasMesCents = resumoMes.receitasCents;
@@ -166,7 +177,7 @@ export async function obterResumoDashboard() {
     totalCompromissos30Dias: compromissos30Dias.length,
     onboarding: {
       temContas: contas.length > 0,
-      temLancamentos: realizadosSemAbertura.length > 0,
+      temLancamentos,
       temCompromissos: todosCompromissos.length > 0,
     },
     formatarSaldo,

@@ -1,5 +1,6 @@
 import { exigirSupabase } from "../src/core/supabase/client.js";
 import { obterTemaSalvo } from "../js/modules/utils.js";
+import { invalidarMaterializacao } from "./recurrenceSync.js";
 
 export async function obterPreferencias() {
   const client = exigirSupabase();
@@ -34,5 +35,8 @@ export async function salvarPreferencias({
 
   const { data, error } = await client.rpc("upsert_my_preferences", payload);
   if (error) throw error;
+  if (projection_horizon_months != null || timezone != null) {
+    invalidarMaterializacao();
+  }
   return Array.isArray(data) ? data[0] : data;
 }

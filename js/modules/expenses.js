@@ -171,9 +171,9 @@ function aplicarFiltros() {
 
   const hoje = new Date();
   const inicioMesISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-01`;
-  const limite3m = new Date(hoje);
-  limite3m.setMonth(limite3m.getMonth() - 3);
-  const limite3mISO = `${limite3m.getFullYear()}-${String(limite3m.getMonth() + 1).padStart(2, "0")}-${String(limite3m.getDate()).padStart(2, "0")}`;
+  const limite3m = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  limite3m.setMonth(limite3m.getMonth() - 2);
+  const limite3mISO = `${limite3m.getFullYear()}-${String(limite3m.getMonth() + 1).padStart(2, "0")}-01`;
 
   const filtrados = lancamentosDisponiveis.filter((item) => {
     const itemTipo =

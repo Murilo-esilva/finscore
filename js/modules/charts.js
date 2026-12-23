@@ -174,8 +174,13 @@ function renderizarGraficos(dados) {
 
   // 2. Despesas por categoria (rosca)
   destruirChart("despesasCat");
-  const ctxDesp = document.getElementById("fs-chart-despesas-cat")?.getContext("2d");
-  if (ctxDesp && dados.despesasPorCategoria.length) {
+  const canvasDesp = document.getElementById("fs-chart-despesas-cat");
+  const emptyDesp = document.getElementById("fs-chart-despesas-cat-empty");
+  const temDespesasCat = dados.despesasPorCategoria.length > 0;
+  if (canvasDesp) canvasDesp.style.display = temDespesasCat ? "block" : "none";
+  if (emptyDesp) emptyDesp.hidden = temDespesasCat;
+  const ctxDesp = canvasDesp?.getContext("2d");
+  if (ctxDesp && temDespesasCat) {
     instanciasChart.despesasCat = new window.Chart(ctxDesp, {
       type: "doughnut",
       data: {

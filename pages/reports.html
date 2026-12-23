@@ -93,8 +93,11 @@
       <article class="fs-surface" style="padding:22px;">
         <h2 class="fs-display" style="font-size:1.05rem;font-weight:700;margin-bottom:4px;">Despesas por categoria</h2>
         <p style="font-size:0.76rem;color:var(--fs-text-muted);margin-bottom:16px;">Distribuição e ranking no período</p>
-        <div style="height:200px;position:relative;margin-bottom:16px;">
+        <div id="fs-chart-despesas-cat-wrap" style="height:200px;position:relative;margin-bottom:16px;">
           <canvas id="fs-chart-despesas-cat"></canvas>
+          <div id="fs-chart-despesas-cat-empty" hidden style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--fs-text-muted);font-size:0.82rem;background:var(--fs-surface-2);border-radius:var(--fs-radius-md);">
+            Nenhuma despesa registrada neste período.
+          </div>
         </div>
         <div id="fs-rank-despesas"></div>
       </article>

@@ -1,6 +1,7 @@
 import { exigirSupabase } from "../src/core/supabase/client.js";
 import { listarContas, limparCacheContas, formatarSaldo, rotuloTipoConta } from "./accountService.js";
 import { listarCategorias as listarCategoriasBase } from "./categoryService.js";
+import { garantirRecorrenciasMaterializadas } from "./recurrenceSync.js";
 
 export async function listarCategorias({ incluirArquivadas = false, force = false } = {}) {
   return listarCategoriasBase({ incluirArquivadas, force });
@@ -98,8 +99,7 @@ export async function listarLancamentos({ limite = 150 } = {}) {
 export async function listarLancamentosFuturos({ limite = 100 } = {}) {
   const client = exigirSupabase();
 
-  const { error: materializeError } = await client.rpc("materialize_my_recurrences");
-  if (materializeError) throw materializeError;
+  await garantirRecorrenciasMaterializadas();
 
   const { data, error } = await client
     .from("commitments")
@@ -268,6 +268,35 @@ export async function efetivarCompromisso({
     p_occurred_on: occurred_on || null,
     p_description: description || null,
     p_category_id: category_id || null,
+  });
+
+  if (error) throw error;
+  limparCacheContas();
+  return data;
+}
+
+/**
+ * Importa múltiplos lançamentos em 1 único round-trip HTTP.
+ * @param {{account_id: string, items: Array<{type: string, amount_cents: number, occurred_on: string, description: string, category_id: string|null}>}} params
+ */
+export async function criarLancamentosEmLote({ account_id, items = [] }) {
+  const client = exigirSupabase();
+  if (!account_id) throw new Error("account_required");
+  if (!Array.isArray(items) || !items.length) {
+    return { inserted: 0, failed: 0, errors: [] };
+  }
+
+  const payload = items.map((item) => ({
+    type: item.type === "income" ? "income" : "expense",
+    amount_cents: Math.abs(Math.round(Number(item.amount_cents) || 0)),
+    occurred_on: item.occurred_on,
+    description: String(item.description || "").trim() || "Lançamento importado",
+    category_id: item.category_id || null,
+  }));
+
+  const { data, error } = await client.rpc("create_transactions_batch", {
+    p_account_id: account_id,
+    p_items: payload,
   });
 
   if (error) throw error;

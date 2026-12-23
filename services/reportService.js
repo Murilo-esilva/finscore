@@ -3,6 +3,7 @@ import { hojeISO, adicionarDiasISO, formatarDataISO } from "../js/modules/utils.
 import { listarContas } from "./accountService.js";
 import { listarCategorias } from "./categoryService.js";
 import { calcularResumoLiquido } from "./expenseService.js";
+import { garantirRecorrenciasMaterializadas } from "./recurrenceSync.js";
 
 function mesChave(isoDate) {
   return String(isoDate || "").slice(0, 7);
@@ -34,14 +35,14 @@ export async function obterDadosRelatorio({
   const client = exigirSupabase();
   const hoje = hojeISO();
   const inicioEvolucaoDate = new Date();
-  inicioEvolucaoDate.setMonth(inicioEvolucaoDate.getMonth() - Math.max(mesesEvolucao, 12) + 1);
   inicioEvolucaoDate.setDate(1);
+  inicioEvolucaoDate.setMonth(inicioEvolucaoDate.getMonth() - Math.max(mesesEvolucao, 12) + 1);
   const inicioEvolucaoISO = `${inicioEvolucaoDate.getFullYear()}-${String(inicioEvolucaoDate.getMonth() + 1).padStart(2, "0")}-01`;
 
   const inicioConsulta = dataInicio && dataInicio < inicioEvolucaoISO ? dataInicio : inicioEvolucaoISO;
   const fimProjecaoISO = adicionarDiasISO(Math.max(horizonteProjecaoDias, 30), hoje);
 
-  await client.rpc("materialize_my_recurrences");
+  await garantirRecorrenciasMaterializadas();
 
   const [contas, categorias, txRes, commRes] = await Promise.all([
     listarContas(),

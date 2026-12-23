@@ -16,7 +16,7 @@ import { listarContas, rotuloTipoConta, limparCacheContas } from "../../services
 import {
   listarCategorias,
   listarLancamentos,
-  criarLancamento,
+  criarLancamentosEmLote,
 } from "../../services/expenseService.js";
 import { showToast } from "../../components/toast.js";
 import {
@@ -87,17 +87,33 @@ function renderizarOpcoesCategoria(tipo, selecionada) {
 }
 
 function marcarDuplicados(accountId) {
-  const chaves = new Set();
+  const contadores = new Map();
   for (const tx of existentesCache) {
     if (accountId && tx.account_id !== accountId) continue;
-    if (tx.kind === "opening_balance" || tx.kind === "transfer" || tx.kind === "reversal") continue;
+    if (
+      tx.kind === "opening_balance" ||
+      tx.kind === "transfer" ||
+      tx.kind === "reversal" ||
+      tx.kind === "adjustment"
+    ) {
+      continue;
+    }
     const txType = tx.direction === "credit" ? "income" : "expense";
-    chaves.add(chaveDuplicado(tx.occurred_on, Number(tx.amount_cents || 0), txType));
+    const chave = chaveDuplicado(tx.occurred_on, Number(tx.amount_cents || 0), txType);
+    contadores.set(chave, (contadores.get(chave) || 0) + 1);
   }
 
   for (const item of itensPreview) {
-    item.duplicate = chaves.has(chaveDuplicado(item.date, item.amountCents, item.type));
-    if (item.duplicate) item.selected = false;
+    const chave = chaveDuplicado(item.date, item.amountCents, item.type);
+    const restantes = contadores.get(chave) || 0;
+    if (restantes > 0) {
+      item.duplicate = true;
+      item.selected = false;
+      contadores.set(chave, restantes - 1);
+    } else {
+      item.duplicate = false;
+      item.selected = true;
+    }
   }
 }
 
@@ -266,53 +282,57 @@ async function confirmarImportacao() {
 
   btn.disabled = true;
   if (progWrap) progWrap.hidden = false;
+  if (progBar) progBar.style.width = "35%";
+  if (progText) progText.textContent = `Enviando ${selecionados.length} lançamento(s) em lote...`;
 
-  let sucesso = 0;
-  let falhas = 0;
-
-  for (let i = 0; i < selecionados.length; i += 1) {
-    const item = selecionados[i];
-    if (progBar) progBar.style.width = `${Math.round(((i + 1) / selecionados.length) * 100)}%`;
-    if (progText) progText.textContent = `Importando ${i + 1} de ${selecionados.length}...`;
-
-    try {
-      await criarLancamento({
-        account_id: accountId,
-        category_id: item.categoryId,
+  try {
+    const res = await criarLancamentosEmLote({
+      account_id: accountId,
+      items: selecionados.map((item) => ({
         type: item.type,
         amount_cents: item.amountCents,
         occurred_on: item.date,
         description: String(item.description || "").trim() || "Lançamento importado",
-      });
-      sucesso += 1;
-    } catch (err) {
-      console.error("Erro ao importar item:", item, err);
-      falhas += 1;
+        category_id: item.categoryId,
+      })),
+    });
+
+    const sucesso = Number(res?.inserted ?? 0);
+    const falhas = Number(res?.failed ?? 0);
+
+    if (progBar) progBar.style.width = "100%";
+    limparCacheContas();
+    window.dispatchEvent(new CustomEvent("finscore:data-changed", { detail: { source: "import" } }));
+
+    if (progText) {
+      progText.textContent =
+        falhas > 0
+          ? `Concluído: ${sucesso} importado(s), ${falhas} falha(s).`
+          : `Importação concluída: ${sucesso} lançamento(s) salvo(s)!`;
     }
-  }
 
-  limparCacheContas();
-  window.dispatchEvent(new CustomEvent("finscore:data-changed", { detail: { source: "import" } }));
-
-  if (progText) {
-    progText.textContent =
+    showToast(
       falhas > 0
-        ? `Concluído: ${sucesso} importado(s), ${falhas} falha(s).`
-        : `Importação concluída: ${sucesso} lançamento(s) salvo(s)!`;
+        ? `${sucesso} importado(s) e ${falhas} com erro.`
+        : `${sucesso} lançamento(s) importado(s) com sucesso!`,
+      falhas > 0 ? "warning" : "success"
+    );
+
+    existentesCache = await listarLancamentos({ limite: 500 }).catch(() => existentesCache);
+    marcarDuplicados(accountId);
+    renderizarTabela();
+  } catch (err) {
+    console.error("Erro ao importar lote:", err);
+    if (progBar) progBar.style.width = "0%";
+    if (progText) progText.textContent = "Falha ao importar o lote.";
+    if (erroEl) {
+      erroEl.textContent = traduzirErroSupabase(err, "Não foi possível importar os lançamentos.");
+      erroEl.hidden = false;
+    }
+    showToast(traduzirErroSupabase(err, "Erro ao importar extrato."), "error");
+  } finally {
+    btn.disabled = false;
   }
-
-  showToast(
-    falhas > 0
-      ? `${sucesso} importado(s) e ${falhas} com erro.`
-      : `${sucesso} lançamento(s) importado(s) com sucesso!`,
-    falhas > 0 ? "warning" : "success"
-  );
-
-  // Recarrega existentes para atualizar deduplicação
-  existentesCache = await listarLancamentos({ limite: 500 }).catch(() => existentesCache);
-  marcarDuplicados(accountId);
-  renderizarTabela();
-  btn.disabled = false;
 }
 
 export async function inicializarImportacao() {

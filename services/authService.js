@@ -1,5 +1,6 @@
 import { exigirSupabase } from "../src/core/supabase/client.js";
 import { resolverRota } from "../js/modules/utils.js";
+import { invalidarMaterializacao } from "./recurrenceSync.js";
 
 export async function loginComEmailSenha(email, senha) {
   const client = exigirSupabase();
@@ -41,6 +42,7 @@ export async function atualizarNomeUsuario(nome) {
 
 export async function logout() {
   const client = exigirSupabase();
+  invalidarMaterializacao();
   const { error } = await client.auth.signOut();
   if (error) throw error;
 }
